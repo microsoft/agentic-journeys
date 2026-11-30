@@ -64,6 +64,9 @@ permissions:
   contents: read
   actions: read
   id-token: write
+  # Copilot inference uses the Actions token and the organization's Copilot
+  # billing, so the workflow doesn't need a COPILOT_GITHUB_TOKEN secret.
+  copilot-requests: write
 
 tools:
   edit:

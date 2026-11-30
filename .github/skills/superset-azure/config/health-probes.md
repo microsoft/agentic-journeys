@@ -110,9 +110,9 @@ spec:
 | Setting | Superset (AKS) | n8n (Container Apps) | Grafana (Container Apps) |
 |---------|----------------|---------------------|-------------------------|
 | Port | 8088 | 5678 | 3000 |
-| Health path | `/health` | `/` | `/api/health` |
+| Health path | `/health` | `/healthz` | `/api/health` |
 | Liveness `initialDelaySeconds` | 90 | 60 | 15 |
-| Startup `failureThreshold` | 60 | 30 | 30 |
+| Startup `failureThreshold` | 60 | 10 (30 s period) | 30 |
 | Typical startup time | 60-90s | 60-90s | 15-30s |
 
 ## Superset Health Endpoint

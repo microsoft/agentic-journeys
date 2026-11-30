@@ -210,12 +210,12 @@ For testing only (change in production):
 
 | Resource | Monthly Cost |
 |----------|--------------|
-| AKS Cluster (2x Standard_D2s_v3) | ~$100-150 |
+| AKS Cluster (2x Standard_D2s_v3) | ~$170 |
 | PostgreSQL Flexible Server (B1ms) | ~$15 |
 | Load Balancer | ~$20 |
-| **Total** | **~$135-185/month** |
+| **Total** | **~$200-215/month** |
 
-**Note:** Superset on AKS is more expensive than Container Apps deployments (n8n, Grafana). Consider Container Apps if AKS features aren't required.
+**Note:** Superset on AKS is more expensive than Container Apps deployments (n8n, Grafana). Consider Container Apps if AKS features aren't required. Keep two nodes: on one node, the AKS run-command pod that the post-provision hook needs can't be scheduled.
 
 ## Tear Down
 

@@ -374,7 +374,7 @@ Health endpoint: `GET /health` → `{"status": "OK"}` (HTTP 200)
 | Load Balancer | Standard | ~$20 |
 | **Total** | | **~$200-215/month** |
 
-⚠️ **Superset on AKS is significantly more expensive** than the Container Apps deployments (n8n ~$25-35, Grafana ~$10-20). Consider Container Apps if AKS features aren't required. Each Standard_D2s_v3 node costs ~$70/month ($0.096/hr × 730 hrs). For a lab run, a single-node pool is enough for Superset. Add *"use a single-node system pool"* to your deployment prompt to cut the node cost in half.
+⚠️ **Superset on AKS is significantly more expensive** than the Container Apps deployments (n8n ~$25-35, Grafana ~$10-20). Consider Container Apps if AKS features aren't required. Each Standard_D2s_v3 node costs ~$70/month ($0.096/hr × 730 hrs) before disks. Don't drop to a single-node pool to save money: Superset, the ingress controller, and the AKS run-command pod don't fit on one node, and the post-provision hook fails ([see Troubleshooting](#az-aks-command-invoke-fails-with-operation-returned-an-invalid-status-ok)). To keep the cost low, tear down the same day, or stop the cluster as the next tip shows.
 
 > 💡 **Pausing instead of deleting:** Want to come back tomorrow without paying for idle nodes? Stop the cluster. Compute billing stops while the cluster is stopped, though you still pay for disks and the load balancer IP:
 >

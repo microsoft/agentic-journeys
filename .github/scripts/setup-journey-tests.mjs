@@ -82,7 +82,7 @@ try {
 
   const secretNames = parseJson('gh', ['secret', 'list', '--repo', repo, '--json', 'name']).map((item) => item.name);
   const existingCopilot = secretNames.includes('COPILOT_GITHUB_TOKEN');
-  const copilotToken = await askSecret('Copilot GitHub token', process.env.COPILOT_GITHUB_TOKEN || '');
+  const copilotToken = await askSecret('Copilot GitHub token (optional; only the Windows workflow needs it)', process.env.COPILOT_GITHUB_TOKEN || '');
   for (const [name, value] of Object.entries({ AZURE_CLIENT_ID: clientId, AZURE_TENANT_ID: tenantId, AZURE_SUBSCRIPTION_ID: subscriptionId })) {
     if (!value) throw new Error(`${name} is required`);
     run('gh', ['variable', 'set', name, '--body', value, '--repo', repo]);
@@ -90,7 +90,7 @@ try {
   if (!clientSecret) throw new Error('AZURE_CLIENT_SECRET is required');
   run('gh', ['secret', 'set', 'AZURE_CLIENT_SECRET', '--repo', repo], { input: clientSecret });
   if (copilotToken) run('gh', ['secret', 'set', 'COPILOT_GITHUB_TOKEN', '--repo', repo], { input: copilotToken });
-  else if (!existingCopilot) throw new Error('COPILOT_GITHUB_TOKEN is required when the repository has no existing secret');
+  else if (!existingCopilot) console.log('NOTE: no COPILOT_GITHUB_TOKEN set. The weekly harness uses copilot-requests; journey-windows.yml still needs this secret.');
 
   console.log('PASS: repository variables and secrets configured.');
   console.log('Next: gh variable list --repo <owner/repo>; gh secret list --repo <owner/repo>');

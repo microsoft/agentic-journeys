@@ -89,3 +89,14 @@ env:
   - name: GF_DATABASE_SSL_MODE
     value: "require"
 ```
+
+## Container Resources
+
+| Setting | Value |
+|---------|-------|
+| Image | `docker.io/grafana/grafana:latest` |
+| CPU | 0.5 cores |
+| Memory | 1 GiB |
+| Min Replicas | 0 (scale-to-zero) |
+| Max Replicas | 1 (required for SQLite) |
+| Scale Rule | HTTP requests (10 concurrent per replica) |

@@ -1,0 +1,20 @@
+# GitHub Copilot app settings for an AIMarket workspace. create-workspace.mjs copies
+# this file to the workspace's .github/github-app.yml. Reference:
+# https://docs.github.com/copilot/reference/github-copilot-app-reference/repository-configuration
+instructions: |
+  This workspace builds the AIMarket journey. Work in journeys/aimarket.
+  Paths in the user's prompts are relative to that folder, and the PLAN files there are the specification.
+
+scripts:
+  - name: Install dependencies
+    command: node .github/scripts/app-session-setup.mjs journeys/aimarket
+    triggers:
+      - session.create
+  - name: Run API
+    command: npm --prefix journeys/aimarket/api start
+  - name: Run storefront
+    command: npm --prefix journeys/aimarket/client run dev
+
+# Vite prints "Local: http://localhost:5173/", so the app opens the storefront, not the API.
+server_ready_pattern: '(?i)Local:\s+(https?://\S+)'
+auto_open_in_browser: true

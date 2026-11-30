@@ -160,6 +160,7 @@ The checked-in verifier (`.github/scripts/verify-smart-todo.mjs`) is the one gat
 - **Tags:** The agent can't move or delete a red tag. It can create one that doesn't exist. To unlock tests, the human runs `git tag -d <tag>` in a terminal, and the agent tags its new red commit again.
 - **Always protected:** `.github/hooks/`, `.github/scripts/verify-smart-todo.mjs`, `scripts/test-ios.mjs`, and `starter/`.
 - **Limits:** The hook checks file edits exactly and shell commands on a best-effort basis, so the diff gates stay the proof. Copilot CLI loads repository hooks only in a trusted folder. Tags are local, so the hook protects no tests in a cloud agent session.
+- **When a diff gate fails:** The agent changed a test, so read it. If the test was wrong, commit only the test change as a new red commit, move the tag with `git tag -f <tag>`, and commit the code as green. If the test was right, restore it with `git checkout <tag> -- <file>` and ask the agent to fix the code.
 
 ## Verify Before Merge
 

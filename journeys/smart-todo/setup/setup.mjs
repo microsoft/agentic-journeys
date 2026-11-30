@@ -150,6 +150,10 @@ function createWorkspace(workspace) {
     path.join(workspace, '.github', 'copilot-instructions.md'),
     readFileSync(path.join(setupDir, 'copilot-instructions.md'), 'utf8'),
   );
+  writeFileSync(
+    path.join(workspace, '.github', 'github-app.yml'),
+    readFileSync(path.join(setupDir, 'github-app.yml'), 'utf8'),
+  );
   writeFileSync(path.join(workspace, '.gitignore'), GITIGNORE);
 
   run('git', ['init', '--quiet'], { cwd: workspace });

@@ -104,6 +104,7 @@ graph TB
 | Memory | 2Gi | n8n recommended minimum |
 | Min Replicas | 1 in CI, 0 after validation | CI needs deterministic readiness; scale-to-zero is fine for demos/cost after tests pass |
 | Max Replicas | 3 | Handle traffic spikes |
+| Scale Rule | HTTP requests (10 concurrent per replica) | Add replicas under load |
 
 ### Health Probes (CRITICAL)
 

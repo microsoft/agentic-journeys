@@ -1,0 +1,18 @@
+# GitHub Copilot app settings for a WeatherView workspace. create-workspace.mjs copies
+# this file to the workspace's .github/github-app.yml. Reference:
+# https://docs.github.com/copilot/reference/github-copilot-app-reference/repository-configuration
+instructions: |
+  This workspace builds the WeatherView journey. Work in journeys/weather-view.
+  Paths in the user's prompts are relative to that folder, and journeys/weather-view/PLAN.md is the specification.
+
+scripts:
+  - name: Install dependencies
+    command: node .github/scripts/app-session-setup.mjs journeys/weather-view
+    triggers:
+      - session.create
+  - name: Run WeatherView
+    command: npm --prefix journeys/weather-view start
+
+# Captures the port from "http://localhost:<port>" or "port <port>" in the server output.
+server_ready_pattern: '(?i)(?:https?://(?:localhost|127\.0\.0\.1):|port\s+)(\d{2,5})'
+auto_open_in_browser: true

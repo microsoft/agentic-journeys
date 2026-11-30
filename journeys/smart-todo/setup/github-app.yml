@@ -1,0 +1,23 @@
+# GitHub Copilot app settings for a SmartTodo workspace. setup.mjs copies this file to
+# the workspace's .github/github-app.yml. Reference:
+# https://docs.github.com/copilot/reference/github-copilot-app-reference/repository-configuration
+instructions: |
+  This workspace holds the SmartTodo journey. Work in journeys/smart-todo.
+  Paths in the user's prompts are relative to that folder.
+
+# The API runs from the detached ../smart-todo-api worktree that Phase 1 Step 4 creates,
+# so it keeps running while the stack checkout moves between layers.
+scripts:
+  - name: Install dependencies
+    command: node .github/scripts/app-session-setup.mjs journeys/smart-todo
+    triggers:
+      - session.create
+  - name: Prepare API worktree
+    command: node .github/scripts/app-session-setup.mjs ../smart-todo-api/journeys/smart-todo --build
+  - name: Start Azurite
+    command: npm --prefix ../smart-todo-api/journeys/smart-todo/src/api run azurite
+  - name: Start API
+    command: npm --prefix ../smart-todo-api/journeys/smart-todo/src/api start
+
+# The API returns JSON, so don't open it in the browser.
+auto_open_in_browser: false

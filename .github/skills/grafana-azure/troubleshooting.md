@@ -2,6 +2,14 @@
 
 ## Common Issues
 
+### `azd up` fails with `no matching manifest for windows`
+
+**Symptoms:** `azd up` fails while it pulls the Grafana image on a Windows host
+
+**Cause:** `azure.yaml` declares Grafana as a service with `image:`, so azd pulls the image through local Docker, which is running Windows containers.
+
+**Solution:** Remove the `services:` block from `azure.yaml`, then rerun `azd up`. The image is already set in Bicep, so azd has nothing to package and Docker isn't needed.
+
 ### Container Won't Start
 
 **Symptoms:** Container app shows "Failed" or keeps restarting

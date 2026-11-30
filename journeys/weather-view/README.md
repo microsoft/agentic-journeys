@@ -10,13 +10,13 @@ You'll build WeatherView from a shared spec using vanilla HTML, CSS, and JavaScr
 
 ## Learning Objectives
 
-- Turn a product plan into small, reviewable implementation prompts
-- Use Copilot CLI's everyday controls: plan mode, `@` file mentions, `/diff`, and `/rewind`
-- Build modular browser code around live Open-Meteo forecast and geocoding APIs
+- Turn a product plan into small, reviewable prompts
+- Use Copilot CLI plan mode, `@` file mentions, `/diff`, and `/rewind`
+- Build modular browser code around the live Open-Meteo APIs
 - Review generated UI code for accessibility, resilience, and performance
-- Write tests that give the same result every run, so you verify the app works instead of trusting that it built
-- Use the Azure Skills plugin to generate and validate Bicep for Azure Static Web Apps
-- Deploy a static app with `azd up`, verify it in a browser, and remove only the resources created by the journey
+- Write repeatable tests that prove the app works, not only that it builds
+- Generate and validate Bicep with the Azure Skills plugin
+- Deploy with `azd up`, verify in a browser, and remove only the resources this journey created
 
 > 💰 **Estimated Cost**: **$0/month for the Azure Static Web Apps Free tier within its quotas**. Complete [Cleanup](#cleanup) the same day anyway so the journey leaves no resources behind.
 
@@ -39,25 +39,31 @@ This journey supports Windows PowerShell, Command Prompt, Mac, and Linux.
 3. Run `azd config set auth.useAzCliAuth true`, so `azd` reuses your Azure CLI sign-in.
 4. Inside `copilot`, install the Azure Skills plugin once: `/plugin marketplace add microsoft/azure-skills`, then `/plugin install azure@azure-skills`. Use only this marketplace and plugin name.
 
-> [!NOTE]
-> GitHub Copilot CLI is the documented and validated path. You can adapt the prompts for the GitHub Copilot app, an IDE agent, or another agentic coding tool. For another tool, run: **"Copy or adapt this repository's `.github/skills` into your supported skills or instructions location, preserving their behavior and reporting anything unsupported."**
+### In the Copilot app
+
+Every prompt in this guide also works in the [GitHub Copilot app](https://github.com/features/ai/github-app). Use this table to find each feature:
+
+| Step | In the Copilot app |
+| --- | --- |
+| Open the workspace | After Phase 1 Step 1 creates `weather-view-workspace`, select **+** next to **Projects**, select **Open folder**, and choose `weather-view-workspace`. Start a session with **Current checkout**. |
+| Accept the repository configuration | When the app asks, review and accept `.github/github-app.yml`. It tells the agent to work in `journeys/weather-view`, installs dependencies when a session starts, and adds a **Run WeatherView** script. |
+| Install the Azure plugin | Open **Customize** → **Plugins**, add the `microsoft/azure-skills` marketplace with **Manage marketplaces**, then install `azure`. |
+| Plan mode and `/diff` | Select **Plan** in the mode menu. Review uncommitted changes in the **Changes** tab. |
+| Run and check the app | Run the **Run WeatherView** script. The app opens the local URL in its browser. Ask the agent to use the browser to check keyboard focus and phone width, then check the result yourself. |
+| Shell commands | Use the **Terminal** tab. |
+
+For another agentic coding tool, run: **"Copy or adapt this repository's `.github/skills` into your supported skills or instructions location, preserving their behavior and reporting anything unsupported."**
 
 ### Acceptance criteria
 
-The local app is complete when:
+You are done when:
 
-- [ ] The initial flow uses browser geolocation when available and falls back to Seattle when it is unavailable.
-- [ ] Exactly five forecast cards render from Open-Meteo data.
-- [ ] City search loads another valid location without a page reload.
-- [ ] Celsius/Fahrenheit changes the source unit and persists after reload.
-- [ ] Light/dark theme changes and persists after reload.
-- [ ] Loading, no-result, malformed-response, offline, and retry states are represented safely.
-- [ ] Keyboard navigation, accessible names, status announcements, and visible focus have been checked.
-- [ ] Unit tests, browser tests, and the generated local verifier pass.
+- [ ] **Local app:** The app meets "Product Experience," "Application States and Resilience," and "Accessibility and Performance" in [`PLAN.md`](./PLAN.md#product-experience). The unit tests, browser tests, and local verifier pass.
+- [ ] **Azure deployment:** The checked-in verifier and the deployed browser check pass against `WEB_URL`, with no required resource failures.
+- [ ] **Screenshot:** You capture a full-page screenshot of the deployed app.
+- [ ] **Cleanup:** [Cleanup](#cleanup) removes the exact resource group created by this run.
 
-The Azure deployment is complete when the checked-in verifier passes against `WEB_URL`, browser acceptance passes with no required resource failures, and you capture a full-page screenshot.
-
-The journey is complete after [Cleanup](#cleanup) removes the exact resource group created by this run.
+The [Verification Checklist](#verification-checklist) lists each check in order.
 
 ---
 
@@ -89,12 +95,7 @@ graph LR
     style STORAGE fill:#fff,stroke:#777
 ```
 
-**Deployment components and external services:**
-
-- **Azure Static Web Apps Free tier**: Hosts and globally distributes the static site
-- **Open-Meteo Forecast API**: Returns five-day forecast data without an API key
-- **Open-Meteo Geocoding API**: Resolves city searches to coordinates
-- **Browser geolocation and storage**: Supplies the initial location and persists user preferences locally
+**Deployment components and external services:** Azure Static Web Apps Free tier hosts the site. The Open-Meteo Forecast and Geocoding APIs supply weather data and city lookup without an API key. Browser geolocation and storage supply the first location and keep user preferences.
 
 No backend, database, container, deployment token, paid weather API, or local Docker installation is required.
 
@@ -104,18 +105,7 @@ No backend, database, container, deployment token, paid weather API, or local Do
 
 WeatherView is driven by [`PLAN.md`](./PLAN.md) which defines the browser flow, city search, error states, tests, and Azure deployment contract.
 
-Open the spec before you begin. GitHub Copilot will use its exact section names throughout the journey.
-
-**Core browser modules:**
-
-| Module | Responsibility |
-|---|---|
-| `index.html` | Semantic app shell, controls, status region, and forecast grid |
-| `styles.css` | Responsive cards, design tokens, themes, focus, and reduced-motion behavior |
-| `weather-api.js` | Geocoding, forecast requests, response validation, and normalization |
-| `weather-maps.js` | WMO weather-code labels and icons |
-| `app.js` | State, event wiring, caching, preferences, geolocation, and rendering |
-| `scripts/verify-app.mjs` | Repeatable local acceptance checks generated before it is run |
+Open the spec before you begin. GitHub Copilot will use its exact section names throughout the journey. Its [Project Structure](./PLAN.md#project-structure) section lists every file. The core browser modules are `index.html` (app shell), `styles.css` (layout and themes), `weather-api.js` (API calls and validation), `weather-maps.js` (weather codes), and `app.js` (state and rendering).
 
 ---
 
@@ -125,13 +115,13 @@ Open the spec before you begin. GitHub Copilot will use its exact section names 
   <img src="./images/weather-view-at-a-glance.webp" alt="WeatherView at a glance: 1 read the plan, 2 build the shell, 3 add live weather, 4 test and verify, 5 deploy to Azure" width="800" />
 </p>
 
-WeatherView is built in three phases: create the product experience, test and harden it, then generate Bicep and deploy it to Azure Static Web Apps.
+WeatherView is built in three phases: build the product experience, test and harden it, then deploy it to Azure Static Web Apps.
 
-**How this journey works:** Work incrementally. Ask GitHub Copilot for one bounded change, inspect the result against `PLAN.md`, run it yourself, and repair only observed gaps. The loop is: generate → inspect → test → refine.
+**How this journey works:** Ask GitHub Copilot for one bounded change. Check the result against `PLAN.md`, run it yourself, and fix only the gaps you see. The loop is: generate → inspect → test → refine.
 
-**What AI model should I choose?** Use a capable frontier model for the initial architecture, accessibility review, infrastructure generation, and difficult debugging. Smaller models are often sufficient for focused tests and narrow fixes. Switch with `/model` when the model repeatedly misses requirements rather than endlessly expanding a prompt, and check what you've used with `/usage`.
+**What AI model should I choose?** Use a capable frontier model for architecture, reviews, infrastructure, and hard debugging. A smaller model is often enough for focused tests and narrow fixes. If a model keeps missing requirements, switch with `/model` instead of making the prompt longer. Check your usage with `/usage`.
 
-**Keep the session lean.** Every prompt re-sends the conversation so far, so a long session gets more expensive with each step. `PLAN.md` carries the context that matters, so at the start of each phase run `/compact` to summarize the conversation, or `/new` to start fresh.
+**Keep the session lean.** Every prompt sends the whole conversation again, so a long session costs more. `PLAN.md` holds the context that matters. At the start of each phase, run `/compact` to summarize the conversation, or `/new` to start fresh.
 
 <details>
 <summary><strong>When something fails</strong></summary>
@@ -217,16 +207,15 @@ Read the plan. If it adds a framework, a backend, a build tool, or files `PLAN.m
 **🔍 Inspect what was generated:**
 
 - Does the page use semantic landmarks and one clear heading hierarchy?
-- Does every control have a visible label or unambiguous accessible name?
+- Does every control have a visible label or clear accessible name?
 - Can you reach every control with Tab and see where focus is?
-- At narrow width, do cards and header controls reflow without horizontal scrolling?
-- Does the design still work with `prefers-reduced-motion`?
+- At phone width, does the layout reflow without horizontal scrolling?
 
-Start the app with the command in the generated `package.json`, open it in a browser, resize it to phone width, and make one pass through the controls using only the keyboard.
+Start the app with the command in the generated `package.json`. Open it in a browser, resize it to phone width, and make one pass through the controls using only the keyboard.
 
-Then run `/diff` in Copilot to see every file this step created or changed. Get in the habit: after each build step, `/diff` shows you exactly what the agent did before you build on it.
+Then run `/diff` to see every file this step created or changed. After each build step, use `/diff` to check what the agent did before you build on it.
 
-**💡 What you're learning:** Generating the shell separately keeps visual and accessibility decisions reviewable. If API code and UI arrive in one large change, it is harder to tell whether failures come from the data contract, rendering, or layout.
+**💡 What you're learning:** Building the shell first keeps visual and accessibility decisions easy to review. If API code and UI arrive in one large change, it is harder to tell where a failure comes from.
 
 #### Step 3: Add weather data, geolocation, and city search
 
@@ -249,18 +238,15 @@ Then run `/diff` in Copilot to see every file this step created or changed. Get 
   Log issues to issues.md.
 ```
 
-**🔍 Inspect the API and state code:**
+**🔍 Inspect the API and state code:** [`PLAN.md` "Weather Data"](./PLAN.md#weather-data) and "City Search" list every rule, such as `URLSearchParams`, five aligned values, and no request for an empty search. Check these first:
 
-1. Are URLs built with `URL` and `URLSearchParams`?
-2. Does forecast validation require five aligned values for every daily field?
-3. Does empty search avoid a network request?
-4. If geolocation is denied, does the status explain the Seattle fallback without showing a scary error?
-5. Does changing units call Open-Meteo with a different `temperature_unit` rather than converting old values?
-6. Does a failed request keep the last good forecast visible?
-7. Can an unknown weather code render safely?
-8. Does a forecast date remain the same calendar day in `America/Phoenix`, or does midnight parsing shift it backward?
+1. If geolocation is denied, does the status explain the Seattle fallback without showing an error?
+2. Does changing units call Open-Meteo with a different `temperature_unit` instead of converting old values?
+3. Does a failed request keep the last good forecast visible?
+4. Can an unknown weather code render safely?
+5. Does a forecast date stay the same calendar day in `America/Phoenix`, or does midnight parsing shift it back?
 
-Run the app and check the local acceptance criteria manually. Search for your city, change units, change themes, reload, then deny or block geolocation in browser permissions and reload again.
+Run the app and test it yourself. Search for your city, change units, change themes, and reload. Then block geolocation in browser permissions and reload again.
 
 <p align="center">
   <img src="./images/normalization-boundary.webp" alt="The normalization boundary: the Open-Meteo response holds parallel arrays for time, weather code, max, and min. Validation requires five aligned values, then produces five day objects that render as five cards. Invalid data shows a safe error and keeps the last forecast." width="800" />
@@ -278,13 +264,13 @@ Agents make changes you won't always want to keep. Ask for one on purpose:
   don't change PLAN.md and don't ask me questions; just make the change.
 ```
 
-Without that last sentence, a good agent notices that `PLAN.md` requires five visible cards and asks how to proceed before it changes anything. That's worth seeing once too. Run `/diff` to see what it touched. Then undo it:
+Without that last sentence, a good agent sees that `PLAN.md` requires five visible cards and asks before it changes anything. Run `/diff` to see what it touched. Then undo it:
 
 1. Run `/rewind` and pick that turn.
 2. Choose **Conversation + files**. (The default, **Conversation only**, leaves your files as they are.)
 3. Review the list of files it will restore, and press **Enter**.
 
-Copilot reports that it rewound the conversation and restored the files. Reload the page and confirm the five cards are back. Knowing you can undo a turn makes it cheap to try an idea and throw it away.
+Reload the page and confirm the five cards are back. Because you can undo a turn, it costs little to try an idea and throw it away.
 
 ---
 
@@ -309,17 +295,15 @@ Copilot reports that it rewound the conversation and restored the files. Reload 
   install command. Do not weaken application behavior to make tests pass.
 ```
 
-Run the generated tests yourself. If Playwright's Chromium browser isn't installed yet, run the install command the agent gave you. Skip the `--with-deps` flag: it installs system-level packages and needs administrator rights, which this journey doesn't require.
+Run the generated tests yourself. If Playwright's Chromium isn't installed yet, run the install command the agent gave you. Skip the `--with-deps` flag: it installs system packages and needs administrator rights, which this journey doesn't require.
 
-**🔍 Inspect the tests:**
+**🔍 Inspect the tests:** [`PLAN.md` "Local Tooling and Tests"](./PLAN.md#local-tooling-and-tests) lists every behavior the tests must cover. Spot-check three of them:
 
-- Do API unit tests fail on arrays with four or six values, not only missing objects?
-- Does a browser regression prove a date-only value such as `2026-07-28` stays `Tuesday, Jul 28` in an America timezone?
-- Do browser tests mock geolocation rather than depend on the developer's location?
-- Does the unit test prove a new Open-Meteo request contains `fahrenheit`?
-- Do persistence tests reload the page and check restored state?
+- Do API unit tests fail on arrays with four or six values, not only on missing objects?
+- Do browser tests mock geolocation, so they don't depend on your location?
 - Do error tests prove the previous successful cards remain visible?
-- Are fixed sleeps avoided in favor of observable UI state?
+
+Also check that tests wait for visible UI state instead of fixed sleeps.
 
 #### Step 2: Generate the local verification script before running it
 
@@ -397,7 +381,7 @@ Azure Skills gives Copilot current Bicep schemas, deployment planning, and valid
   stop and tell me to install azure@azure-skills.
 ```
 
-The generation prompt stays short on purpose. The full deployment contract (Bicep scope and modules, SKU, tags, outputs, the `dist` build, and `staticwebapp.config.json`) lives in the "Azure Deployment" section of `PLAN.md`, and the Azure Skills plugin supplies current schemas instead of remembered ones.
+The next prompt is short on purpose. The full deployment contract is in [`PLAN.md` "Azure Deployment"](./PLAN.md#azure-deployment), and Azure Skills supplies current schemas.
 
 ```
 > Read the "Azure Deployment" section in PLAN.md. Use the installed Azure
@@ -456,7 +440,7 @@ Let the agent prepare the environment instead of copying values through a chain 
 
 If the status is `NOT READY`, ask GitHub Copilot to fix only the failed checks, then rerun the same read-only review.
 
-**💡 What you're learning:** A deployment can be structurally valid but still target the wrong resource. The `azd-service-name: web` tag is the bridge between Bicep and the `web` service in `azure.yaml`. Notice also that neither the generation prompt nor the review enumerated the requirements. `PLAN.md` is the contract, and the review binds to it. When you discover a new deployment gotcha, record it in the plan, not in an ever-longer prompt.
+**💡 What you're learning:** A deployment can be valid and still target the wrong resource. The `azd-service-name: web` tag links the Bicep resource to the `web` service in `azure.yaml`. Neither prompt lists the requirements, because `PLAN.md` is the contract. When you find a new deployment gotcha, add it to the plan, not to a longer prompt.
 
 #### Step 4: Run the deployment yourself
 
@@ -549,13 +533,11 @@ This journey uses agentic AI in several distinct roles:
 
 | Layer | Use Case | What It Demonstrates |
 |---|---|---|
-| **Planning** | `PLAN.md` turns product intent into stable implementation contracts | A spec can be shared context across many focused prompts |
-| **Code generation** | GitHub Copilot creates the shell, API boundary, state, and tests incrementally | Smaller generation steps are easier to inspect and repair |
-| **Code review** | You compare generated UI and browser behavior to accessibility and resilience requirements | Working code can still fail product requirements |
-| **Test generation** | GitHub Copilot converts acceptance criteria into unit, Playwright, and verifier scripts | Verification should be executable and created before use |
-| **Azure Skills** | Plugin tools provide current Bicep schema, deployment planning, validation, and troubleshooting | Specialized skills reduce stale cloud assumptions |
-| **Infrastructure** | GitHub Copilot generates subscription-scoped Bicep and Static Web Apps configuration | Service tags and outputs connect IaC to azd deployment behavior |
-| **Debugging** | GitHub Copilot uses exact failures and Azure context to make bounded repairs | Agent assistance is strongest when evidence and scope are explicit |
+| **Planning** | `PLAN.md` turns product intent into implementation contracts | One spec can serve many focused prompts |
+| **Code and test generation** | GitHub Copilot builds the shell, API boundary, state, tests, and verifiers in steps | Small steps are easier to inspect, and verification should run as code |
+| **Code review** | You check generated UI against accessibility and resilience requirements | Working code can still miss product requirements |
+| **Azure Skills and infrastructure** | The plugin supplies current Bicep schemas, planning, and validation for the Static Web Apps Bicep | Service tags and outputs connect the Bicep to azd |
+| **Debugging** | GitHub Copilot uses exact failures and Azure context to make small fixes | An agent helps most when evidence and scope are clear |
 
 </details>
 
@@ -569,38 +551,37 @@ This journey uses agentic AI in several distinct roles:
 | Open-Meteo APIs | Free public API | $0, subject to fair-use limits |
 | **Total** | | **$0 within documented quotas** |
 
-This journey is free under normal lab usage, but cleanup still matters: it proves that the deployment is reproducible and prevents forgotten resources from accumulating across repeated runs.
+This journey is free under normal lab usage. Cleanup still matters: it proves the deployment is repeatable and keeps forgotten resources from piling up.
 
 ---
 
-<details>
-<summary><strong>Troubleshooting</strong></summary>
-
 ## Troubleshooting
+
+Each entry gives the cause and the first safe fix. If the fix doesn't work, use the "When something fails" prompt in [The Journey](#the-journey).
 
 ### The page loads but no forecast cards appear
 
-**Cause:** Open-Meteo request failed, Content Security Policy blocks `connect-src`, or payload validation correctly rejected an unexpected response.
+**Cause:** An Open-Meteo request failed, the Content Security Policy blocks it, or validation correctly rejected an unexpected response.
 
-**Fix:** Open browser developer tools and preserve the exact console/network failure. Ask GitHub Copilot to compare `staticwebapp.config.json`, `weather-api.js`, and the response with `PLAN.md`. Do not remove the whole Content Security Policy to make the request work; allow only the required Open-Meteo HTTPS origins.
+**Fix:** Save the exact console and network error from browser developer tools. Ask GitHub Copilot to compare `staticwebapp.config.json`, `weather-api.js`, and the response with `PLAN.md`. Do not remove the whole Content Security Policy. Allow only the required Open-Meteo HTTPS origins.
 
 ### City search reports no result
 
-**Cause:** The geocoding API returned no match or the search input was empty.
+**Cause:** The geocoding API found no match, or the search input was empty.
 
-**Fix:** Keep the previous successful forecast visible, display the inline no-result message, and try a more specific city such as `Phoenix, Arizona`. Empty input must not make a request.
+**Fix:** Try a more specific city, such as `Phoenix, Arizona`. The app must keep the previous forecast visible, show the inline no-result message, and make no request for empty input.
 
 ### Fahrenheit changes but reverts after reload
 
-**Cause:** The selected unit is not persisted as `weather-view-unit`, or startup code overwrites the stored value before reading it.
+**Cause:** The unit is not saved as `weather-view-unit`, or startup code overwrites it before reading it.
 
-**Fix:** Inspect storage in browser developer tools, then ask GitHub Copilot to trace initialization and add a reload regression test. Do not convert cached Celsius values locally; refetch in Fahrenheit.
+**Fix:** Inspect storage in browser developer tools. Ask GitHub Copilot to trace initialization and add a reload regression test. Do not convert cached Celsius values. Refetch in Fahrenheit.
 
 ### `azd up` cannot find the deployment target
 
-**Cause:** The Static Web App is missing `azd-service-name: web`, the `azure.yaml` service key differs, or the Bicep output/resource module did not deploy successfully.
+**Cause:** The Static Web App is missing the `azd-service-name: web` tag, the `azure.yaml` service key differs, or the Bicep did not deploy.
 
-**Fix:** Rerun the Phase 3 read-only review. The `web` key in `azure.yaml` and `azd-service-name` tag must match exactly.
+**Fix:** Rerun the Phase 3 read-only review. The `web` key in `azure.yaml` and the `azd-service-name` tag must match exactly.
 
 If the tag is already there (`az staticwebapp list --resource-group <resource-group> --query "[].tags"`), azd looked the app up seconds after creating it, before Azure indexed its tags. Wait a minute, then run `azd deploy` to publish again. If it reports the same error, wait another minute and retry.
 
@@ -608,32 +589,30 @@ If the tag is already there (`az staticwebapp list --resource-group <resource-gr
 
 **Cause:** Azure Static Web Apps does not allow `project: .` to also be the publish output folder.
 
-**Fix:** Generate `scripts/build-static.mjs`, add an npm `build` script, and set `dist: dist` in `azure.yaml`. The build must recreate `dist/` with only the six deployable site files. Run the build, inspect the output list, and rerun `azd up`; do not move the whole journey or publish tests and infrastructure.
+**Fix:** Follow [`PLAN.md` "azure.yaml"](./PLAN.md#azureyaml): add `scripts/build-static.mjs` and an npm `build` script, and set `dist: dist`. Run the build, check that `dist/` holds only the site files, and rerun `azd up`. Do not move the journey or publish tests and infrastructure.
 
 ### Static Web Apps is unavailable in the selected region
 
 **Cause:** The resource group accepts more regions than Azure Static Web Apps does.
 
-**Fix:** Keep the resource group in the selected location if desired, but map the Static Web App to a supported location such as `eastus2`. The generated module should already normalize unsupported choices.
+**Fix:** Map the Static Web App to a supported location such as `eastus2`. The resource group can stay in the selected location. The generated module should already do this.
 
 ### A route or reload returns 404
 
-**Cause:** `staticwebapp.config.json` navigation fallback is missing or excludes are too broad.
+**Cause:** The navigation fallback in `staticwebapp.config.json` is missing, or its excludes are too broad.
 
-**Fix:** Restore the fallback to `/index.html`, excluding actual static assets so missing JavaScript and CSS still return real 404 responses rather than HTML.
+**Fix:** Restore the fallback to `/index.html`. Exclude only real static assets, so a missing JavaScript or CSS file still returns a real 404.
 
 ### Deployment fails with `Exec format error` or `cannot execute binary file`
 
-Most people never see this. It only shows up on some ARM64 machines, such as certain Windows on ARM or Linux ARM laptops. If your deployment succeeded, skip this section.
+**Cause:** This happens only on some ARM64 machines, such as certain Windows on ARM or Linux ARM laptops. `azd up` created the Static Web App. Then the Microsoft upload tool that it downloads could not run, because it has no build for your chip.
 
-**What happened:** `azd up` has two parts. It created the Static Web App in Azure successfully, then it downloaded a small Microsoft upload tool to copy your site files up. That tool doesn't have a build for your machine's chip, so it couldn't run.
-
-**What to do:** Expand the workaround below to have GitHub Copilot upload your files from a temporary machine in Azure instead. If you have access to another computer with an Intel or AMD chip, you can also just rerun `azd up` there with the same environment name.
+**Fix:** Expand the workaround below to upload your files from a temporary machine in Azure. If you have another computer with an Intel or AMD chip, you can rerun `azd up` there with the same environment name.
 
 <details>
 <summary><strong>Workaround: upload from a temporary machine in Azure</strong></summary>
 
-Use this only after `azd up` creates the Static Web App and then fails with the error above. The workaround starts one short-lived container in Azure, uses it to upload your files, then deletes it. That container costs a small amount while it runs, and it isn't part of your app. You don't need Docker on your own machine.
+Use this only after `azd up` creates the Static Web App and then fails with the error above. The workaround starts one short-lived container in Azure, uploads your files from it, and then deletes it. The container costs a small amount while it runs, and it isn't part of your app. You don't need Docker on your own machine.
 
 Paste this prompt into the existing GitHub Copilot CLI session:
 
@@ -685,33 +664,25 @@ If you can't create temporary resources, copy the workspace to a computer with a
 
 **Fix:** The deployed browser verifier must deny geolocation and assert the deterministic Seattle fallback. Test granted geolocation separately with a mocked browser location.
 
-</details>
-
 ---
-
-<details>
-<summary><strong>Verification Checklist</strong></summary>
 
 ## Verification Checklist
 
-From `journeys/weather-view` in the isolated workspace:
+This is the one list of checks for this journey. From `journeys/weather-view` in the isolated workspace, confirm each one passed:
 
-1. Run the generated unit and browser tests using the exact package scripts.
-2. Run the generated local verifier against the running local server.
-3. Run `azd up` and require both provisioning and web deployment to succeed.
-4. Run:
+1. The unit and browser tests pass with the exact package scripts (Phase 2, Step 1).
+2. The local verifier passes against the running local server (Phase 2, Step 2).
+3. `azd up` finishes both provisioning and the `web` deployment (Phase 3, Step 4).
+4. The checked-in verifier prints PASS:
 
    ```text
    node ../../.github/scripts/verify-weather-view.mjs
    ```
 
-5. Create and run `scripts/verify-deployed-browser.mjs` with the Phase 3 prompt.
-6. Inspect `artifacts/weather-view-azure.png` and the browser failure log.
-7. Complete the manual desktop, mobile-width, persistence, and keyboard pass.
+5. `scripts/verify-deployed-browser.mjs` passes, and `artifacts/weather-view-azure.png` and the browser failure log look correct (Phase 3, Step 5).
+6. You completed the manual desktop, mobile-width, persistence, and keyboard pass (Phase 3, Step 5).
 
 Do not call the deployment complete from HTTP 200 alone.
-
-</details>
 
 ---
 
@@ -733,15 +704,15 @@ Do not call the deployment complete from HTTP 200 alone.
 
 ## Lessons from Validation Runs
 
-This journey was validated end to end several times. Each rule below exists because a run broke without it:
+Each rule below exists because a validation run broke without it:
 
-- **The agent edited this tutorial.** Prompts that asked it to "document" the test and verify commands made it write them into this README. Hence: those prompts say "tell me", and `PLAN.md` says not to edit `README.md`.
-- **The code review built Phase 3 early.** Asked to review against the whole plan, `/review` flagged the missing Azure files, and the fix step created them. Hence: the Phase 2 review skips the "Azure Deployment" section.
-- **The pre-deployment review couldn't run its preview.** It ran before the `azd` environment existed. Hence: the agent prepares the environment first, then reviews.
-- **The deployed app logged a Content Security Policy error.** An inline theme script ran fine locally, where the server sends no policy header. Hence: no inline scripts, and the deployed browser check fails on console errors.
-- **`/rewind` left the files changed.** The default choice, **Conversation only**, keeps your files. Hence: the exercise says to pick **Conversation + files**. The throwaway prompt also says it's an experiment, because otherwise a careful agent stops and asks before breaking the five-card rule in `PLAN.md`.
-- **`azd up` couldn't find the app it had just created.** It looked the Static Web App up by tag seconds after creating it, and on a Windows runner an immediate `azd deploy` hit the same error. Hence: the troubleshooting entry, whose fix is to wait a minute, then run `azd deploy`.
-- **The verifier failed with `fetch failed` right after a successful deployment.** A brand-new Static Web App can take a minute to answer. Hence: the verifier now waits up to three minutes for the site before it checks anything.
+- **The agent edited this tutorial.** Asked to "document" commands, it wrote them into this README. Now those prompts say "tell me", and `PLAN.md` says not to edit `README.md`.
+- **The code review built Phase 3 early.** `/review` flagged the missing Azure files, and the fix step created them. Now the Phase 2 review skips "Azure Deployment."
+- **The pre-deployment review couldn't run its preview.** The `azd` environment didn't exist yet. Now the agent prepares the environment first.
+- **The deployed app logged a Content Security Policy error.** An inline theme script worked locally, where the server sends no policy header. Now inline scripts aren't allowed, and the deployed browser check fails on console errors.
+- **`/rewind` left the files changed.** The default, **Conversation only**, keeps your files. Now the exercise says to pick **Conversation + files**. The prompt also says it's an experiment, so a careful agent doesn't stop to ask about the five-card rule.
+- **`azd up` couldn't find the app it had just created.** It looked up the new Static Web App by tag too soon, and an immediate `azd deploy` hit the same error. Now Troubleshooting says to wait a minute, then run `azd deploy`.
+- **The verifier failed with `fetch failed` right after deployment.** A new Static Web App can take a minute to answer. Now the verifier waits up to three minutes for the site.
 
 </details>
 

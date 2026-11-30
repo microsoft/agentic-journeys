@@ -10,12 +10,12 @@ In this journey, you'll build AIMarket, a lightweight marketplace with semantic 
 
 ## Learning Objectives
 
-- Use a spec/plan document as shared context for GitHub Copilot to scaffold an entire application
-- Build a REST API with products, orders, and users in your choice of language (Node.js, Python, .NET, or Java)
+- Use a spec as shared context for GitHub Copilot to scaffold an application
+- Build a REST API in Node.js, Python, .NET, or Java
 - Build a React storefront that consumes the API
 - Add semantic product search with Azure AI Search
 - Build an AI shopping assistant with Microsoft Foundry
-- Hand a feature to the Copilot cloud agent while you build another, then review its pull request with Copilot code review
+- Hand a feature to the Copilot cloud agent, then review its pull request with Copilot code review
 - Deploy the full stack to Azure Container Apps using `azd`
 
 > 💰 **Estimated Cost**: ~$100–115/month while the resources exist (AI Search Basic is approximately $75 of that cost; see [Cost Breakdown](#cost-breakdown)). Complete the [Cleanup](#cleanup) procedure when you finish the journey.
@@ -35,13 +35,26 @@ This journey supports Mac, Linux, and Windows.
 
 **Before you start:**
 
-1. Run each command in the Validation column that applies to you, and install anything that fails. The [cross-platform installation guide](../../docs/tool-installation.md) has Windows, Mac, and Linux options. `gh auth status` matters only for the cloud-agent path, and the Python, .NET, or Java check only if you choose that API stack.
+1. Run each Validation command that applies to you, and install anything that fails. The [cross-platform installation guide](../../docs/tool-installation.md) has Windows, Mac, and Linux options.
 2. Confirm that `az account show --output table` shows the subscription you intend to use.
 3. Run `azd config set auth.useAzCliAuth true`, so `azd` reuses your Azure CLI sign-in.
 4. Inside `copilot`, install the Azure Skills plugin once: `/plugin marketplace add microsoft/azure-skills`, then `/plugin install azure@azure-skills`.
 
-> [!NOTE]
-> GitHub Copilot CLI is the documented and validated command-line path. You may adapt the prompts for another agentic coding tool. For another tool, run: **"Copy or adapt this repository's `.github/skills` into your supported skills or instructions location, preserving their behavior and reporting anything unsupported."**
+### In the Copilot app
+
+Every prompt in this guide also works in the [GitHub Copilot app](https://github.com/features/ai/github-app). Use this table to find each feature:
+
+| Step | In the Copilot app |
+| --- | --- |
+| Open the workspace | After Phase 1 creates `aimarket-workspace`, select **+** next to **Projects**, select **Open folder**, and choose `aimarket-workspace`. Start a session with **Current checkout**. |
+| Accept the repository configuration | When the app asks, review and accept `.github/github-app.yml`. It tells the agent to work in `journeys/aimarket`, installs dependencies when a session starts, and adds **Run API** and **Run storefront** scripts. |
+| Install the Azure plugin | Open **Customize** → **Plugins**, add the `microsoft/azure-skills` marketplace with **Manage marketplaces**, then install `azure`. |
+| Plan mode and `/diff` | Select **Plan** in the mode menu. Review uncommitted changes in the **Changes** tab. |
+| Run the app (Phases 1 and 2) | Run **Run API**, then **Run storefront**. The app opens the storefront at `http://localhost:5173` in its browser. For a Python, .NET, or Java API, start the API in the **Terminal** tab with the command in `api/README.md`. |
+| Review the cloud agent's pull request (Phase 3) | Open the pull request in the app to read the diff, the review comments, and the CI checks in one place. |
+| Shell commands | Use the **Terminal** tab. |
+
+For another agentic coding tool, run: **"Copy or adapt this repository's `.github/skills` into your supported skills or instructions location, preserving their behavior and reporting anything unsupported."**
 
 ### Acceptance criteria
 
@@ -106,13 +119,13 @@ graph TB
 **Deployment components and Azure resources:**
 
 - **Azure Container Apps**: Serverless hosting for the API and frontend
-- **Database**: SQLite embedded in the API container (default). A cloud-backed deployment requires a Cosmos DB or PostgreSQL repository implementation, database infrastructure, credentials, and `DATA_PROVIDER` configuration.
+- **Database**: SQLite embedded in the API container (default). See the data persistence note below.
 - **Azure AI Search** (Basic tier): Semantic product discovery
 - **Microsoft Foundry** (AIServices): gpt-5-mini shopping assistant
 - **Azure Container Registry**: Docker image storage
 - **Application Insights + Azure Log Analytics**: Application telemetry, monitoring, and diagnostics
 
-> ⚠️ **Data persistence:** The default deployment provisions no database. SQLite lives inside the API container, so orders and inventory changes disappear when it restarts or scales to zero. That's fine for this journey (the [Grafana journey](../grafana/README.md) explores the same tradeoff). For persistent data, have GitHub Copilot add a Cosmos DB or PostgreSQL repository, its Bicep, and its credentials, then set `DATA_PROVIDER`.
+> ⚠️ **Data persistence:** The default deployment provisions no database. SQLite lives inside the API container, so orders and inventory changes disappear when it restarts or scales to zero. That's fine for this journey. For persistent data, have GitHub Copilot add a Cosmos DB or PostgreSQL repository, its Bicep, and its credentials, then set `DATA_PROVIDER`.
 
 ---
 
@@ -127,33 +140,9 @@ AIMarket is driven by a small set of linked specs. [`PLAN.md`](./PLAN.md) define
 | Add AI features | [`PLAN-phase3-ai.md`](./PLAN-phase3-ai.md) |
 | Deploy to Azure | [`PLAN-phase4-azure.md`](./PLAN-phase4-azure.md) |
 
-Read the [`PLAN.md` overview](./PLAN.md) before you start to understand the target application, shared technology decisions, phase boundaries, and end-to-end acceptance criteria. Then use the linked section in the current phase plan to identify the exact contract for the work you are about to generate. This keeps implementation context focused while preserving stable contracts between phases.
+Read the [`PLAN.md` overview](./PLAN.md) before you start. Each prompt names the phase-plan section that holds its contract.
 
-<details>
-<summary><strong>What you'll build: the data model and API endpoints</strong></summary>
-
-**Core data model (the parts you'll build):**
-
-| Entity | Key Fields | Purpose |
-|--------|-----------|---------|
-| **Product** | id, name, description, price, category, tags, inventory, rating | Marketplace catalog |
-| **Order** | id, userId, items[], total, status (pending → confirmed → shipped → delivered) | Purchase tracking |
-| **User** | id, email, name, role (buyer/seller) | Account management |
-
-**Key API endpoints you'll generate:**
-
-| Method | Path | Description |
-|--------|------|-------------|
-| `GET` | `/api/products` | List products with pagination and filtering |
-| `GET` | `/api/products/:id` | Get a single product |
-| `POST` | `/api/products` | Create a product (sellers) |
-| `POST` | `/api/products/search` | AI-powered semantic search |
-| `POST` | `/api/orders` | Place an order |
-| `GET` | `/api/orders/:id` | Get order details |
-| `POST` | `/api/users/register` | Register a new user |
-| `POST` | `/api/chat` | AI shopping assistant |
-
-</details>
+You'll build three entities (Product, Order, and User) and the endpoints in [Data Models](./PLAN-phase1-api.md#data-models) and [API Endpoints](./PLAN-phase1-api.md#api-endpoints). Phase 3 adds `POST /api/products/search` ([Semantic Product Search](./PLAN-phase3-ai.md#semantic-product-search)) and `POST /api/chat` ([Shopping Assistant](./PLAN-phase3-ai.md#shopping-assistant)).
 
 ---
 
@@ -163,16 +152,16 @@ Read the [`PLAN.md` overview](./PLAN.md) before you start to understand the targ
   <img src="./images/aimarket-at-a-glance.webp" alt="AIMarket at a glance: 1 build the API (models, data, routes), 2 build the storefront (React product grid and cart), 3 add AI (semantic search and chat), 4 deploy to Azure Container Apps" width="800" />
 </p>
 
-**How this journey works:** You won't paste one giant prompt and hope for a finished app. Ask GitHub Copilot for one piece, inspect it, test it, fix what needs attention, and continue: generate → inspect → test → refine. Each prompt names the plan section it needs.
+**How this journey works:** Ask GitHub Copilot for one piece at a time: generate → inspect → test → refine.
 
-**Which model?** Use a frontier model for architecture, changes that span several files, and hard debugging. Smaller models are often enough for focused code, tests, and clearly identified fixes. If a smaller model keeps missing requirements, switch with `/model`.
+**Which model?** Use a frontier model for architecture, multi-file changes, and hard debugging. A smaller model is often enough for focused code and fixes. If it keeps missing requirements, switch with `/model`.
 
-**Keep the session lean.** Every prompt re-sends the conversation so far, so a long session gets more expensive with each step. The plans carry the context that matters, so at the start of each phase run `/compact` to summarize the conversation, or `/new` to start fresh. Check what you've used with `/usage`.
+**Keep the session lean.** Every prompt re-sends the conversation so far. The plans carry the context that matters, so at the start of each phase run `/compact` or `/new`. Check what you've used with `/usage`.
 
 <details>
 <summary><strong>When something fails</strong></summary>
 
-AI code generation isn't deterministic, so expect an occasional failure. Stay in the same Copilot session, remove passwords, tokens, keys, and connection strings from the output, and use this prompt. Real problems and fixes go in `issues.md` in the AIMarket workspace:
+Expect an occasional failure. Stay in the same Copilot session, remove passwords, tokens, keys, and connection strings from the output, and use this prompt. Real problems and fixes go in `issues.md` in the AIMarket workspace:
 
 ```text
 The following command failed during <journey phase> on <OS and shell>:
@@ -201,17 +190,17 @@ If the journey itself looks wrong, not just your run of it, [report a journey pr
   <img src="./images/spec-to-code.webp" alt="Phase 1: Spec to Code" width="800" />
 </p>
 
-You'll build the API in stages, not all at once. Each step teaches a different aspect of working with GitHub Copilot.
+You'll build the API in stages and review each layer before you build on it.
 
 #### Step 1: Set up the project
 
-Build the app in its own workspace, so it becomes its own GitHub repository and this one stays untouched. Copying files needs no judgment, so a script does it. From the journeys repository root, run:
+Build the app in its own workspace, so it becomes its own GitHub repository and this one stays untouched. From the journeys repository root, run:
 
 ```text
 node .github/scripts/create-workspace.mjs aimarket
 ```
 
-It copies the journey, agents, skills, scripts, and docs into `../aimarket-workspace`, adds a `.gitignore` that keeps secrets and generated files (including `aimarket.db`) out, and commits everything on `main`. Then start Copilot in the new workspace:
+It copies the journey, agents, skills, scripts, and docs into `../aimarket-workspace`, adds a `.gitignore` for secrets and generated files (including `aimarket.db`), and commits on `main`. Then start Copilot in the new workspace:
 
 ```text
 cd ../aimarket-workspace/journeys/aimarket
@@ -220,7 +209,7 @@ copilot
 
 #### Step 2: Generate the data models
 
-Start with the data models rather than the whole API. This lets you inspect the generated code before building on top of it.
+Start with the data models, so you can review them before you build on them.
 
 > **Default stack:** Node.js + TypeScript + Express. Prefer another language? Swap it in the prompt and use the [Choose Your Stack table](./PLAN-phase1-api.md#choose-your-stack) in `PLAN-phase1-api.md`.
 
@@ -236,14 +225,7 @@ Start with the data models rather than the whole API. This lets you inspect the 
   table in the spec. If you encounter any issues, log them to issues.md.
 ```
 
-**🔍 Inspect what was generated:**
-
-Open the Product model file. Look for:
-- Does the `Product` type match the [`Product` section in `PLAN-phase1-api.md`](./PLAN-phase1-api.md#product)? (id, name, description, price, category, tags, etc.)
-- Does validation check that `price > 0` and `category` is from the allowed list?
-- Are the constraints right? (name 1-200 chars, inventory >= 0)
-
-If anything's off, tell GitHub Copilot:
+**🔍 Inspect:** Compare the Product model with the [`Product` section](./PLAN-phase1-api.md#product): the fields, `price > 0`, an allowed `category`, a name of 1-200 characters, and `inventory >= 0`. If anything's off, tell GitHub Copilot, for example:
 
 ```
 > The Product validation doesn't check that category is one of the allowed 
@@ -251,11 +233,9 @@ If anything's off, tell GitHub Copilot:
   categories.
 ```
 
-**💡 What you're learning:** A spec gives GitHub Copilot structure, but it doesn't remove the need for review. Compare the generated types and validation rules with the source, especially around constraints and edge cases.
-
 #### Step 3: Generate the data layer with repository pattern
 
-Now add the database layer. The spec calls for a repository pattern so you can swap SQLite for Cosmos DB later without changing route code.
+The spec calls for a repository pattern, so you can swap SQLite for Cosmos DB or PostgreSQL later without changing route code.
 
 📖 **Spec:** [Data Access Layer](./PLAN-phase1-api.md#data-access-layer), [Choose Your Stack](./PLAN-phase1-api.md#choose-your-stack), and [Seed Data](./PLAN-phase1-api.md#seed-data)
 
@@ -269,19 +249,12 @@ Now add the database layer. The spec calls for a repository pattern so you can s
   Store tags as JSON strings in SQLite and parse them on read.
 ```
 
-**🔍 Inspect what was generated:**
-
-Open the SQLite implementation file and look for:
-- **Tags storage:** SQLite has no array type. The spec says to store tags as JSON strings (`'["laptop","ultrabook"]'`) and parse them on read. Is that how tags are stored and read?
-- **Order items:** Are they in a junction table (`order_items`) or embedded? The spec says junction table.
-- **Seed orders:** Do they decrement inventory? They shouldn't since they're historical data.
+**🔍 Inspect:** In the SQLite implementation, confirm that tags are JSON strings parsed to arrays on read, order items use an `order_items` table, and seed orders don't decrement inventory. To check the first one:
 
 ```
 > Show me how tags are stored and retrieved in the SQLite implementation. 
   Are they JSON strings in SQLite, parsed to arrays on read?
 ```
-
-**💡 What you're learning:** The repository pattern lets you change storage without rewriting route handlers. In Phase 4, a Cosmos DB or PostgreSQL implementation can follow the same interfaces. This step also exposes SQLite's tradeoffs, including the need to serialize arrays and nested objects.
 
 #### Step 4: Generate the API routes
 
@@ -303,16 +276,14 @@ Now add the route handlers that use the repository interfaces.
   Windows PowerShell, Mac, and Linux.
 ```
 
-**🔍 Inspect what was generated:**
+**🔍 Inspect the order rules:** Order creation is the endpoint that needs the closest review. Check that `POST /orders`:
+1. Rejects product IDs that don't exist or aren't active.
+2. Checks inventory before it creates the order.
+3. Decrements inventory after it creates the order.
+4. Takes `priceAtPurchase` from the product's current price, not from the request.
+5. Calculates `total` on the server.
 
-Check the order creation route. This is the most complex endpoint. Look for:
-1. Does `POST /orders` validate that all product IDs exist and are active?
-2. Does it check inventory before creating the order?
-3. Does it decrement inventory after creating the order?
-4. Does it capture `priceAtPurchase` from the product's current price (not from the request)?
-5. Does it calculate `total` server-side?
-
-If any of these are missing, ask GitHub Copilot to fix them one at a time:
+Missing any one step changes the result. Ask GitHub Copilot to fix gaps one at a time:
 
 ```
 > The POST /api/orders endpoint doesn't capture priceAtPurchase from the 
@@ -320,8 +291,6 @@ If any of these are missing, ask GitHub Copilot to fix them one at a time:
   which means a buyer could send any price. Fix it to look up each 
   product's price from the database.
 ```
-
-**💡 What you're learning:** Multi-step business rules deserve closer review than basic CRUD. Order creation must check inventory, decrement it, capture the current price, and calculate the total in the right sequence. Missing any one of those steps changes the result.
 
 #### Step 5: Test the API yourself
 
@@ -348,9 +317,7 @@ If either request fails, paste the exact start command, terminal error, and HTTP
   Diagnose the cause, make the smallest fix, restart the API, and retry the request.
 ```
 
-**💡 What you're learning:** Starting the API yourself and making direct HTTP requests confirms that the generated application actually runs and that its basic contract matches the spec.
-
-Once the API is running and the endpoints respond correctly, stop the API with Ctrl+C. You will restart it later when you run the storefront.
+When both endpoints respond correctly, stop the API with Ctrl+C. You will restart it with the storefront.
 
 ---
 
@@ -362,7 +329,7 @@ Once the API is running and the endpoints respond correctly, stop the API with C
 
 #### Step 1: Generate the React frontend
 
-Run the following prompt. Ensure that you replace `[YOUR API PORT]` with the port you used for the API (for example: 3000). The frontend will proxy `/api` requests to that port.
+Replace `[YOUR API PORT]` with the API port (for example, 3000). The frontend proxies `/api` requests to that port.
 
 📖 **Spec:** [`PLAN.md` overview](./PLAN.md), [Frontend](./PLAN-phase2-storefront.md#frontend), [SearchBar: Client-Side Filtering](./PLAN-phase2-storefront.md#searchbar-client-side-filtering), [ChatWidget: Shared Layout](./PLAN-phase2-storefront.md#chatwidget-shared-layout), and [ChatWidget: Placeholder State](./PLAN-phase2-storefront.md#chatwidget-placeholder-state)
 
@@ -384,7 +351,7 @@ Run the following prompt. Ensure that you replace `[YOUR API PORT]` with the por
 
 #### Step 2: Run both services together
 
-You need the API and frontend running at the same time. Ask GitHub Copilot to set this up:
+You need the API and frontend running at the same time:
 
 ```
 > Create a way to start both the API and the React frontend with a single
@@ -393,12 +360,12 @@ You need the API and frontend running at the same time. Ask GitHub Copilot to se
   start.
 ```
 
-Start both services using your newly created command, then open `http://localhost:5173` in your browser.
+Start both services with the new command.
 
-**🔍 Open the app in your browser at `http://localhost:5173`:**
+**🔍 Open the app at `http://localhost:5173`:**
 
 - Do all 10 products display with images, prices, and ratings?
-- In the browser network panel (right-click --> Inspect), do all 10 image requests return HTTP 2xx? Treat a broken seed image as a journey failure and replace it with a verified URL before continuing.
+- In the browser network panel (right-click --> Inspect), do all 10 image requests return HTTP 2xx? Replace any broken seed image with a verified URL before you continue.
 - Does typing in the search bar filter products?
 - Click "Electronics". Do only 3 products show?
 - Click a product → does the detail page load with the full description?
@@ -408,13 +375,7 @@ Start both services using your newly created command, then open `http://localhos
 
 #### Step 3: Fix something yourself
 
-Test the generated frontend against the browser checklist above and fix an issue you actually observe. If every check passes, add a small assertion or regression test for one of these common failure cases:
-
-- **Cart doesn't update the icon badge** → Check that `CartContext` is properly wired
-- **Product images are broken** → Check the `imageUrl` format in seed data
-- **Search doesn't filter by tags** → The search function may only check `name`
-
-Pick one issue (or find a real one) and fix it with GitHub Copilot:
+Fix an issue you actually see in the browser checklist above. Common ones are a cart badge that doesn't update (check `CartContext`), broken images (check `imageUrl` in the seed data), and search that ignores tags. If every check passes, add a small regression test for one of these instead. For example:
 
 ```
 > The search bar only matches product names but not tags. When I search 
@@ -422,7 +383,7 @@ Pick one issue (or find a real one) and fix it with GitHub Copilot:
   in ProductGrid to also search tags.
 ```
 
-**💡 What you're learning:** Frontend review involves more judgment than checking an API contract. Layout, state management, and error handling can all be technically valid while still producing a poor experience, so test the app in the browser rather than trusting the generated structure.
+Test the frontend in the browser. Generated layout and state code can be valid and still give a poor experience.
 
 <details>
 <summary><strong>Bonus: Add Playwright tests for the storefront</strong></summary>
@@ -451,7 +412,7 @@ Run the generated Playwright command and confirm every test passes before contin
 
 #### Step 4: Push to GitHub
 
-You'll need a GitHub repo for Phase 3's cloud agent workflow. Run:
+Phase 3's cloud agent needs a GitHub repository. Run:
 
 ```
 > Prepare this Git repository for the cloud-agent workflow. Run Git operations
@@ -476,7 +437,7 @@ Continue working from `journeys/aimarket` for the rest of the journey.
   <img src="./images/ai-search-and-chat.webp" alt="Phase 3: AI Features" width="800" />
 </p>
 
-This phase adds two AI features at the same time: you hand the shopping assistant to the Copilot cloud agent, then build semantic search yourself while it works.
+You hand the shopping assistant to the Copilot cloud agent, then build semantic search yourself while it works.
 
 #### Step 1: Hand the shopping assistant to the cloud agent
 
@@ -484,7 +445,7 @@ This phase adds two AI features at the same time: you hand the shopping assistan
   <img src="./images/grounded-assistant.webp" alt="A grounded shopping assistant: a question such as What laptops do you have goes to POST /api/chat, which loads the active products into the system prompt and sends it to gpt-5-mini on Microsoft Foundry. The answer recommends UltraBook Pro 15 and mentions only real products." width="800" />
 </p>
 
-The assistant is well scoped (one endpoint and one component) and fully specified, which makes it a good candidate for handing to the cloud agent. Delegation is optional, so pick the way that suits you:
+The assistant is one endpoint and one component, and the plan specifies it fully, so it suits the cloud agent. Delegation is optional:
 
 <p align="center">
   <img src="./images/build-options.webp" alt="Three ways to build the assistant: Option A, build it yourself in your current session; Option B, /delegate to hand off from the CLI; Option C, assign an issue to the Copilot cloud agent. All three end with you reviewing and merging." width="700" />
@@ -507,7 +468,7 @@ The assistant is well scoped (one endpoint and one component) and fully specifie
 
 **Option B: Delegate from your GitHub Copilot session**
 
-`/delegate` sends this task to the Copilot cloud agent, which implements it on GitHub and opens a pull request while you build semantic search in Step 2.
+`/delegate` sends this task to the Copilot cloud agent, which opens a pull request while you do Step 2.
 
 ```
 > /delegate Create the AI shopping assistant for AIMarket. Read
@@ -559,13 +520,11 @@ Create the issue with one shell-neutral command:
 gh issue create --title "Add AI shopping assistant (chat endpoint + ChatWidget)" --body-file issue-body.md
 ```
 
-Delete `issue-body.md` so it isn't committed with your search work. Then assign the issue to the GitHub Copilot cloud agent: open it on GitHub and click **"Assign to Copilot"**.
-
-Don't wait for the agent. Continue with Step 2 while it works.
+Delete `issue-body.md` so it isn't committed with your search work. Open the issue on GitHub and click **"Assign to Copilot"**. Don't wait for the agent. Continue with Step 2.
 
 #### Step 2: Build semantic search while the agent works
 
-While the cloud agent works on the assistant, build search yourself, interactively, so you see how the integration works.
+Build search yourself, interactively, so you see how the integration works.
 
 📖 **Spec:** [Semantic Product Search](./PLAN-phase3-ai.md#semantic-product-search), [Semantic Search Environment Variables](./PLAN-phase3-ai.md#semantic-search-environment-variables), and [SearchBar: AI Search Integration](./PLAN-phase2-storefront.md#searchbar-ai-search-integration)
 
@@ -585,9 +544,7 @@ While the cloud agent works on the assistant, build search yourself, interactive
   Use the official Azure AI Search SDK for my language.
 ```
 
-**🔍 Inspect the search service code:**
-
-The generated file names depend on your selected API language. Ask Copilot to locate the implementation:
+**🔍 Inspect the search code.** File names depend on your API language, so ask Copilot to find them:
 
 ```
 > Locate the generated AIMarket files that implement:
@@ -602,11 +559,11 @@ The generated file names depend on your selected API language. Ask Copilot to lo
   <img src="./images/semantic-search.webp" alt="Semantic search in two steps: a query such as lightweight for travel goes to POST /api/products/search. Step 1, Azure AI Search returns ranked IDs and scores. Step 2, the database returns full product details, producing ranked results led by UltraBook Pro 15. Without Azure settings, the API falls back to SQLite search." width="800" />
 </p>
 
-Open the files Copilot identifies. Key things to understand:
-- The search index has a **semantic configuration**. This is what makes "lightweight for travel" match "UltraBook Pro" even though those words don't appear together.
-- The endpoint does a **two-step process**: search returns IDs and scores, then full product details come from your database.
-- There's a **fallback**: when Azure AI Search credentials aren't set, it uses a SQLite LIKE query instead.
-- The React SearchBar has an **AI Search** toggle. When enabled, it calls `POST /api/products/search` and labels the response as "AI-powered results"; when disabled, it retains client-side name and tag filtering.
+In those files, find:
+- The index's **semantic configuration**. It lets "lightweight for travel" match "UltraBook Pro" without shared words.
+- The **two-step lookup**: search returns IDs and scores, then the database returns full product details.
+- The **SQLite fallback** (a LIKE query) when Azure AI Search settings aren't set.
+- The SearchBar's **AI Search** toggle. On, it calls `POST /api/products/search` and shows "AI-powered results". Off, it keeps client-side name and tag filtering.
 
 Start the API server again:
 
@@ -614,7 +571,7 @@ Start the API server again:
 npm start
 ```
 
-Now call the search endpoint directly. This bypasses the React toggle, which only chooses between client-side filtering and this endpoint. The API automatically uses SQLite fallback when Azure AI Search settings are absent and Azure AI Search when they are configured.
+Call the search endpoint directly. The API uses the SQLite fallback until Azure AI Search settings exist.
 
 **Mac, Linux, or Git Bash:**
 
@@ -633,48 +590,46 @@ Invoke-RestMethod -Method Post `
   -Body '{"query":"laptop"}'
 ```
 
-The local fallback should return **UltraBook Pro 15** for `"laptop"`. After Azure AI Search is configured in Phase 4, you'll be able to try like `"something lightweight for travel"` and confirm that semantic ranking also returns **UltraBook Pro 15**.
-
-**💡 What you're learning:** The same search endpoint can use SQLite fallback locally and Azure AI Search after deployment. Azure AI Search handles indexing and semantic reranking, while the API combines ranked search results with the full product records stored in the database.
+The local fallback should return **UltraBook Pro 15** for `"laptop"`. In Phase 4, with Azure AI Search configured, `"something lightweight for travel"` should also return it.
 
 #### Step 3: Review the agent's pull request
 
-The agent opens a **draft** pull request and keeps pushing to it. When its timeline shows that Copilot finished, mark it ready for review (Copilot code review skips drafts):
+The agent opens a **draft** pull request. When its timeline shows that Copilot finished, mark it ready for review (Copilot code review skips drafts):
 
 ```text
 gh pr ready <PR_NUMBER>
 ```
 
-Commit your search work, so reviewing the pull request doesn't disturb it:
+Commit your search work first, so the review doesn't disturb it:
 
 ```text
 git add --all
 git commit -m "Add semantic product search"
 ```
 
-Ask Copilot code review for a second opinion. Its comments appear on the pull request within a few minutes:
+Ask Copilot code review for a second opinion. Its comments appear on the pull request in a few minutes:
 
 ```text
 gh pr edit <PR_NUMBER> --add-reviewer @copilot
 ```
 
-Then check out the pull request and test the chat endpoint and widget locally:
+Check out the pull request and test the chat endpoint and widget locally:
 
 ```text
 gh pr checkout <PR_NUMBER>
 ```
 
-If an API test then fails with `ERR_MODULE_NOT_FOUND`, delete `api/dist` and rerun `npm test`. That folder still holds compiled files from `main`, including your search code, which the agent's branch doesn't have.
+If an API test then fails with `ERR_MODULE_NOT_FOUND`, delete `api/dist` and rerun `npm test`. That folder still holds files compiled from `main`.
 
-**🔍 Review the PR like you would any code review:**
+**🔍 Review the PR:**
 
-- Does the system prompt include the product catalog? (It should fetch products on each request, not hardcode them)
-- Does the code avoid setting a custom temperature? (Both supported models are in the gpt-5 family and reject non-default temperature values.)
+- Does the system prompt fetch the product catalog on each request, not hardcode it?
+- Does the code avoid a custom temperature? (The gpt-5 family rejects non-default values.)
 - Does it use `minimal` reasoning effort and allow at least 2,000 completion/output tokens? (GPT-5 counts hidden reasoning against this limit.)
-- Does the ChatWidget send the full message history, or just the latest message?
-- What did Copilot code review flag? Triage each comment: fix it with an `@copilot` comment, or reply with why it doesn't apply.
-- What happens when `AZURE_OPENAI_ENDPOINT` isn't set? (Should return 503, not crash)
-- What happens when Foundry returns empty content? (Should return 502 with `AI_RESPONSE_ERROR`, not a generic 500)
+- Does the ChatWidget send the full message history?
+- What did Copilot code review flag? Fix each comment with an `@copilot` comment, or reply with why it doesn't apply.
+- Without `AZURE_OPENAI_ENDPOINT`, does the endpoint return 503?
+- When Foundry returns empty content, does it return 502 with `AI_RESPONSE_ERROR`?
 
 If something's off, comment on the PR and let the agent fix it. Then merge:
 
@@ -691,13 +646,13 @@ git pull --rebase
 
 Both features register API routes, so Git may report a conflict. If it does, ask Copilot: *"Resolve the rebase conflicts, keeping both the search and chat features, then run the API build and continue the rebase."*
 
-> **If the agent's PR has an issue:** After 2 rounds of feedback, close the PR and implement it yourself interactively using [Shopping Assistant](./PLAN-phase3-ai.md#shopping-assistant), [Shopping Assistant Environment Variables](./PLAN-phase3-ai.md#shopping-assistant-environment-variables), [ChatWidget: Shared Layout](./PLAN-phase2-storefront.md#chatwidget-shared-layout), and [ChatWidget: AI Integration](./PLAN-phase2-storefront.md#chatwidget-ai-integration). Not every task is a good fit for delegation, and that's a lesson too.
+> **If the agent's PR has an issue:** After 2 rounds of feedback, close the PR and use Option A instead. Not every task is a good fit for delegation.
 
-**💡 What you're learning:** Cloud-agent work starts with a well-scoped issue and ends with your review. Self-contained tasks work best because the agent can read the spec and prove its work against testable acceptance criteria. Use interactive prompting when you need to steer each decision; delegate when the boundaries are already clear.
+Delegate tasks with clear boundaries and testable acceptance criteria. Use interactive prompts when you need to steer each decision.
 
 #### Step 4: Review the completed application
 
-With both features on `main`, review the whole application once before you generate deployment infrastructure.
+With both features on `main`, review the whole application before you generate deployment infrastructure.
 
 📖 **Check against:** [`PLAN.md` overview](./PLAN.md), [Phase 1 API plan](./PLAN-phase1-api.md), [Phase 2 Storefront plan](./PLAN-phase2-storefront.md), [Phase 3 AI plan](./PLAN-phase3-ai.md), and [Phase 4 Azure plan](./PLAN-phase4-azure.md)
 
@@ -716,7 +671,7 @@ Read the findings, then have the agent fix the ones that matter before you deplo
   from that review, then rerun the API build and the Playwright tests.
 ```
 
-> **💡 Get multiple perspectives:** Run `/rubber-duck` with the same review request against multiple models. Compare their findings and act on issues that are specific, reproducible, and relevant to the [`PLAN.md` overview](./PLAN.md) and the four linked phase plans above.
+> **💡 Get multiple perspectives:** Run `/rubber-duck` with the same review request against other models. Act on findings that are specific, reproducible, and relevant to the plans.
 
 ---
 
@@ -726,7 +681,7 @@ Read the findings, then have the agent fix the ones that matter before you deplo
   <img src="./images/azure-deployment.webp" alt="Phase 4: Deploy to Azure" width="800" />
 </p>
 
-Before generating the Bicep code to deploy to Azure, confirm that a supported model exists in `westus`:
+Before you generate the Bicep, confirm that a supported model exists in `westus`:
 
 ```text
 az cognitiveservices model list --location westus --query "[?model.name=='gpt-5-mini' || model.name=='gpt-5.4-mini'].{name:model.name, version:model.version}" --output table
@@ -736,7 +691,7 @@ The command must list at least one supported model. Stop before provisioning if 
 
 #### Step 1: Write the infrastructure gate first
 
-Some Azure mistakes only show up in `azd up`, after minutes of provisioning, because `azd provision --preview` doesn't catch them. Earlier runs of this journey hit two: an AI Services account name that Azure rejects, and a `resourceId()` call that fails at deploy time. Write the checks before the infrastructure, the same way you'd write failing tests before code.
+Some Azure mistakes only show up in `azd up`, after minutes of provisioning, because `azd provision --preview` doesn't catch them. Write checks for them before the infrastructure, the same way you write failing tests before code. The [Infrastructure Gate](./PLAN-phase4-azure.md#infrastructure-gate) section lists every check.
 
 📖 **Spec:** [Infrastructure Gate](./PLAN-phase4-azure.md#infrastructure-gate)
 
@@ -747,13 +702,9 @@ Some Azure mistakes only show up in `azd up`, after minutes of provisioning, bec
   and tag the commit phase4-red.
 ```
 
-**💡 What you're learning:** You just turned the plan's deployment rules, and failures from earlier runs, into a program. It checks in seconds, for free, what would otherwise cost a failed deployment.
-
 #### Step 2: Generate infrastructure until the gate passes
 
 📖 **Spec:** [Azure Deployment](./PLAN-phase4-azure.md#azure-deployment) and [`container-apps-deployment` skill](../../.github/skills/container-apps-deployment/SKILL.md)
-
-This context keeps the deployment prompt short:
 
 ```
 > Read PLAN.md, the "Azure Deployment" section in PLAN-phase4-azure.md, and the container-apps-deployment
@@ -765,7 +716,7 @@ This context keeps the deployment prompt short:
   don't change scripts/check-infra.mjs. Log issues to issues.md.
 ```
 
-If you're asked any questions after submitting the prompt, accept the recommended answers.
+If Copilot asks questions, accept the recommended answers.
 
 **Gate:** Both commands must exit `0`:
 
@@ -774,9 +725,9 @@ node scripts/check-infra.mjs --offline
 git diff --exit-code phase4-red -- scripts/check-infra.mjs
 ```
 
-The second command proves the agent passed the gate by changing the infrastructure, not the gate.
+The second command proves the agent changed the infrastructure, not the gate.
 
-If the agent shows that a gate check is wrong, for example because it can't read values passed into a module, don't let it edit the gate quietly. Read its explanation, and if you agree, fix the gate as a new red commit:
+If the agent shows that a gate check is wrong, for example because it can't read values passed into a module, don't let it edit the gate quietly. If you agree with its explanation, fix the gate as a new red commit:
 
 ```
 > Fix only the gate checks you showed are wrong, commit that as a new red
@@ -785,7 +736,7 @@ If the agent shows that a gate check is wrong, for example because it can't read
   changes to the gate.
 ```
 
-The gate checks rules a program can check. Now run this read-only pre-deployment review for the ones that need judgment.
+The gate checks the rules a program can check. Now run a read-only review for the rules that need judgment.
 
 📖 **Check against:** [Containerization](./PLAN-phase4-azure.md#containerization), [Azure Resources](./PLAN-phase4-azure.md#azure-resources), [AVM Validation and Raw Fallback](./PLAN-phase4-azure.md#avm-validation-and-raw-fallback), [Bicep Requirements](./PLAN-phase4-azure.md#bicep-requirements), and [Deployment](./PLAN-phase4-azure.md#deployment)
 
@@ -813,7 +764,7 @@ If the status is `NOT READY`, have Copilot fix only the failed checks, then reru
   azd provision --preview --no-prompt.
 ```
 
-**💡 What you're learning:** Small deployment details fail in different ways. A missing service tag stops `azd` from finding the API, an incomplete `.dockerignore` overwhelms the build, and Vite needs `VITE_API_URL` at build time even though the API URL only exists after provisioning, which is why a postdeploy hook rebuilds the storefront. Record each new lesson in the plan or a skill, not in a longer prompt.
+When a deployment detail fails in a new way, record the lesson in the plan or a skill, not in a longer prompt.
 
 #### Step 3: Deploy
 
@@ -841,7 +792,7 @@ When it passes, start the deployment from the `journeys/aimarket` directory:
 azd up
 ```
 
-Wait until `azd up` and its `postdeploy` hook both succeed. If `azd` offers to check your development tools, you can skip it.
+Wait until `azd up` and its `postdeploy` hook both succeed. You can skip the `azd` offer to check your development tools.
 
 > ⏳ **While you wait:** Open `infra/hooks/postdeploy.js` and trace how `VITE_API_URL` reaches the storefront build after the API exists. Then ask Copilot why the API and storefront are *separate* Container Apps, and what that means for scaling.
 
@@ -855,9 +806,9 @@ Run the verifier from the `journeys/aimarket` directory on the host machine:
 node ../../.github/scripts/verify-aimarket.mjs
 ```
 
-It must print `PASS: health, 10 products, images, search, chat, storefront, and API integration`. It checks the deployed API, semantic search, a real assistant answer, and that the storefront was built with the production API URL.
+It must print `PASS: health, 10 products, images, search, chat, storefront, and API integration`.
 
-Open the value returned by `azd env get-value WEB_URL` in your browser and confirm that the product grid shows 10 products.
+Open the URL from `azd env get-value WEB_URL` and confirm that the grid shows 10 products.
 
 <details>
 <summary>The storefront says <code>Failed to load products</code></summary>
@@ -874,15 +825,15 @@ The storefront needs the API URL at build time, so the postdeploy hook rebuilds 
 
 </details>
 
-Leave **AI Search** enabled and enter `something lightweight for travel`. Confirm that the grid includes **UltraBook Pro 15** and displays **AI-powered results**. Disable AI Search and confirm that a literal name or tag search still filters the grid.
+Leave **AI Search** enabled and enter `something lightweight for travel`. Confirm that the grid includes **UltraBook Pro 15** and shows **AI-powered results**. Disable AI Search and confirm that a name or tag search still filters the grid.
 
-Open the shopping assistant and ask: `Compare the UltraBook Pro 15 with the Wireless Noise-Canceling Headphones for travel.` Confirm that the typing indicator is replaced by a visible answer and the request does not return HTTP 500.
+Ask the shopping assistant: `Compare the UltraBook Pro 15 with the Wireless Noise-Canceling Headphones for travel.` Confirm that a visible answer replaces the typing indicator, with no HTTP 500.
 
-Right-click and select `Inspect` from the page to open the browser's developer tools. Locate the network tab and confirm that product requests target `https://<api-host>/api/products`, not the storefront-relative `/api/products` path. With AI Search enabled, confirm that searching sends `POST https://<api-host>/api/products/search`.
+In the browser's developer tools (right-click, **Inspect**), open the network tab. Confirm that product requests go to `https://<api-host>/api/products`, not the relative `/api/products` path, and that an AI search sends `POST https://<api-host>/api/products/search`.
 
 #### 🧪 Try it yourself: Add an endpoint
 
-With the build, deployment, and verification loop working, add one endpoint on your own:
+Add one endpoint on your own:
 
 ```
 > Add a PUT /api/orders/:id/status endpoint that updates an order's status. 
@@ -891,31 +842,6 @@ With the build, deployment, and verification loop working, add one endpoint on y
 ```
 
 Test it, deploy it with `azd up`, and verify it works in production.
-
----
-
-<details>
-<summary>How Agentic AI is Used</summary>
-
-## How Agentic AI is Used
-
-<p align="center">
-  <img src="./images/generate-inspect-test-refine.webp" alt="Agentic AI Development Workflow" width="800" />
-</p>
-
-This journey uses agentic AI in several distinct roles:
-
-| Layer | Use Case | What It Demonstrates |
-|-------|----------|---------------------|
-| **Code generation** | GitHub Copilot scaffolds models, routes, and data layer from a spec | Break work into pieces, inspect each one, iterate on gaps |
-| **Code review** | You review generated code for business logic correctness | AI gets structure right but misses edge cases; you catch them |
-| **Delegation** | Cloud agent implements a feature from a GitHub issue | Write well-scoped issues with acceptance criteria, review the PR |
-| **Product search** | Azure AI Search with semantic ranking | AI-powered features are API calls, not ML projects |
-| **Shopping assistant** | Microsoft Foundry grounded in product catalog | Ground LLMs in real data to prevent hallucination |
-| **Infrastructure** | GitHub Copilot generates Bicep templates and Dockerfiles | Review deployment config carefully; silent failures are common |
-| **Debugging** | Ask GitHub Copilot to diagnose deployment failures | Describe errors, let AI suggest fixes, verify yourself |
-
-</details>
 
 ---
 
@@ -930,7 +856,7 @@ This journey uses agentic AI in several distinct roles:
 | Application Insights + Log Analytics | Pay-per-GB | ~$2-5 |
 | **Total** | | **~$100-115/month** |
 
-Scale-to-zero on Container Apps keeps compute low when idle. **Azure AI Search Basic does not scale to zero**, so it is the main ongoing cost (~$75/mo). Tear down the same day with `azd down --force --purge` unless you intentionally keep the lab running.
+Scale-to-zero keeps Container Apps compute low when idle. **Azure AI Search Basic does not scale to zero** (~$75/mo). Tear down the same day with `azd down --force --purge` unless you intend to keep the lab running.
 
 ---
 
@@ -952,9 +878,7 @@ java --version    # Eclipse Temurin JDK (need 25 LTS or later)
 
 ### Semantic search returns no results
 
-**Cause:** The search index is empty. Products haven't been pushed to Azure AI Search.
-
-**Fix:** Run the indexing script to push products:
+**Cause:** The search index is empty. **Fix:** Push the products to the index:
 
 ```
 > Push all products from the data store to the Azure AI Search index.
@@ -962,9 +886,7 @@ java --version    # Eclipse Temurin JDK (need 25 LTS or later)
 
 ### Chat assistant gives generic answers
 
-**Cause:** The system prompt doesn't include product catalog context, or the product fetch is failing.
-
-**Fix:** Check that the `/api/chat` endpoint fetches current products and includes them in the system message. The assistant needs real product data to give specific recommendations.
+**Cause:** The system prompt doesn't include the product catalog, or the product fetch fails. The assistant needs real product data to recommend products.
 
 ```
 > The shopping assistant isn't mentioning specific products. 
@@ -973,11 +895,9 @@ java --version    # Eclipse Temurin JDK (need 25 LTS or later)
 
 ### Chat assistant shows typing and then returns HTTP 500
 
-**Cause:** GPT-5 can spend the configured completion budget on hidden reasoning before producing visible content. If the implementation uses a 500-token limit, comparison prompts can return an empty model message that becomes a generic server error.
+**Cause:** GPT-5 can spend the completion budget on hidden reasoning before it produces visible content. With a 500-token limit, comparison prompts can return an empty message that becomes a server error.
 
-**Fix:** Set GPT-5 reasoning effort to `minimal`, allow at least 2,000 completion/output tokens, and map an empty model response to HTTP 502 with code `AI_RESPONSE_ERROR`. Redeploy the API and retry a comparison prompt.
-
-Before you run the repair prompt, review [Shopping Assistant](./PLAN-phase3-ai.md#shopping-assistant) for the required `minimal` reasoning effort, output-token budget, catalog grounding, and empty-response error mapping. Compare those requirements with the current Foundry request and API error handling.
+**Fix:** The [Shopping Assistant](./PLAN-phase3-ai.md#shopping-assistant) section requires `minimal` reasoning effort, at least 2,000 completion/output tokens, and HTTP 502 with `AI_RESPONSE_ERROR` for an empty response. Redeploy the API after the fix and retry a comparison prompt.
 
 ```text
 > The shopping assistant returns HTTP 500 after the typing indicator.
@@ -989,11 +909,9 @@ Before you run the repair prompt, review [Shopping Assistant](./PLAN-phase3-ai.m
 
 ### Frontend loads but products don't appear
 
-**Cause:** `VITE_API_URL` was set without the `/api` path segment when the Docker image was built.
+**Cause:** `VITE_API_URL` lacked the `/api` path segment when the image was built. In the browser's network tab, requests go to `https://ca-api-.../products` instead of `https://ca-api-.../api/products`.
 
-**Check:** Open browser dev tools → Network tab. Are requests going to `https://ca-api-.../products` (missing `/api`)? They should go to `https://ca-api-.../api/products`.
-
-**Fix:** Rebuild the frontend image in Azure Container Registry with `VITE_API_URL` including `/api`:
+**Fix:** Rebuild the frontend image with `VITE_API_URL` including `/api`:
 
 ```text
 node infra/hooks/postdeploy.js
@@ -1012,46 +930,37 @@ az provider register --namespace Microsoft.OperationalInsights
 
 ### `azd up` reports `InvalidTemplate` with "is not valid subscription identifier"
 
-**Cause:** The generated Bicep calls `resourceId()` in the subscription-scope form, passing a resource group name where ARM expects a subscription ID. The preview doesn't evaluate that expression, so only `azd up` catches it.
+**Cause:** A three-argument `resourceId()` call in the subscription-scope template passes a resource group name where ARM expects a subscription ID. The preview doesn't evaluate it.
 
-**Fix:** Use the "When something fails" prompt. The fix passes `subscription().subscriptionId` as the first argument, or uses the resource's `.id` property instead.
+**Fix:** Use the "When something fails" prompt. The fix passes `subscription().subscriptionId` as the first argument, or uses the resource's `.id` property.
 
 ### The postdeploy hook fails with `UnicodeEncodeError: 'charmap' codec can't encode character`
 
-**Cause:** On Windows, `az acr build` streams the build log to a console that can't print some characters, such as ✓, so `az` crashes even though the build succeeded in Azure.
+**Cause:** On Windows, `az acr build` crashes while it prints a character such as ✓ from the build log, even though the build succeeded.
 
 **Fix:** Add `--no-logs` to the `az acr build` command in `infra/hooks/postdeploy.js`. It still waits for the build and reports failure. Then rerun `node infra/hooks/postdeploy.js`.
 
 ### The post-provision hook fails on `az containerapp registry set` with `InternalServerError`
 
-**Cause:** Azure sometimes returns this error even though it saved the registry setting, usually right after it creates the app's managed identity. The hook stops before it configures the second app.
+**Cause:** Azure can return this error after it saved the setting, usually right after it creates the app's managed identity.
 
-**Fix:** Use the "When something fails" prompt. A good fix makes the hook check whether the setting was saved (`az containerapp registry list`) and retry the command once before failing, then reruns `azd up`.
+**Fix:** Use the "When something fails" prompt. A good fix checks the setting with `az containerapp registry list` and retries once before it fails. Then rerun `azd up`.
 
 ### Cognitive Services reports unusual activity (`715-123420`)
 
-Check the account name first. On some subscriptions, an `AIServices` account whose name starts with `ai-` always fails with this error, and the same template passes with another prefix. If your generated name starts with `ai-`, change the prefix to `cog-` and rerun the preview.
+On some subscriptions, an `AIServices` account whose name starts with `ai-` always fails with this error. If your name starts with `ai-`, change the prefix to `cog-` and rerun the preview.
 
-Otherwise, don't assume that the subscription or AI Services account is restricted. First, run an isolated read-only preview for the AI Services account and model deployment. If that preview passes, the full ARM deployment graph is the problem.
-
-Inspect the compiled template for repeated Container App modules, large AVM pattern modules, unexpected preview API versions, and unrelated resource definitions. Apply [AVM Validation and Raw Fallback](./PLAN-phase4-azure.md#avm-validation-and-raw-fallback), then rerun the complete `azd provision --preview --no-prompt`. Do not continue to `azd up` until the complete preview passes.
+Otherwise, don't assume the subscription is restricted. Run an isolated preview for the AI Services account and model deployment. If it passes, the full deployment graph is the problem: follow [AVM Validation and Raw Fallback](./PLAN-phase4-azure.md#avm-validation-and-raw-fallback). Don't run `azd up` until the complete `azd provision --preview --no-prompt` passes.
 
 ### Orders or inventory changes disappear after a while
 
-**Cause:** The default deployment uses SQLite inside the API container. When the container restarts or scales to zero, that data is gone (see the Data persistence note in the Architecture section).
-
-**Fix:** This is expected behavior for the lab. For persistence, ask GitHub Copilot to implement a Cosmos DB or PostgreSQL repository, provision the database, configure its credentials, and switch `DATA_PROVIDER`. If you already switched providers and see connection timeouts, check that the connection string environment variable is set on the API container, then ask GitHub Copilot to inspect the container logs.
+This is expected. SQLite lives inside the API container (see the data persistence note in [Architecture](#architecture)). If you switched to a cloud database and see connection timeouts, check that the connection string variable is set on the API container, then ask GitHub Copilot to inspect the container logs.
 
 ### ACR build fails
 
-**Build context too large:**
-Check that `client/.dockerignore` and `api/.dockerignore` exclude `node_modules/`, `.git/`, and build output directories.
-
-**Wrong image platform:**
-Require the postdeploy hook to pass `--platform linux/amd64` to `az acr build`. Do not fall back to a local cross-build.
-
-**Frontend can't find the API (`VITE_API_URL` not set):**
-The `ARG VITE_API_URL` line must come BEFORE the `npm run build` step in `client/Dockerfile`. If it's after, the build arg is silently ignored.
+- **Build context too large:** `client/.dockerignore` and `api/.dockerignore` must exclude `node_modules/`, `.git/`, and build output.
+- **Wrong image platform:** The postdeploy hook must pass `--platform linux/amd64` to `az acr build`. Don't fall back to a local cross-build.
+- **`VITE_API_URL` not set:** `ARG VITE_API_URL` must come before `npm run build` in `client/Dockerfile`. Otherwise the build ignores it.
 
 </details>
 
@@ -1070,6 +979,10 @@ Use the acceptance contract in [Phase 4, Step 4](#step-4-verify-the-live-deploym
 
 ## What You Built
 
+<p align="center">
+  <img src="./images/generate-inspect-test-refine.webp" alt="Agentic AI Development Workflow" width="800" />
+</p>
+
 | You did | You now know how to |
 | --- | --- |
 | Generated the API one layer at a time from `PLAN.md` | Use a spec as the prompt, and review each layer before building on it |
@@ -1079,8 +992,6 @@ Use the acceptance contract in [Phase 4, Step 4](#step-4-verify-the-live-deploym
 | Handed the assistant to the cloud agent (optionally) | Delegate a well-scoped issue and review the pull request |
 | Deployed two Container Apps with `azd` and verified them | Solve build-time configuration with a postdeploy hook |
 
-SQLite is a starting point, not durable cloud storage: moving to Cosmos DB or PostgreSQL still needs a provider implementation, infrastructure, credentials, and configuration.
-
 ---
 
 <details>
@@ -1088,17 +999,17 @@ SQLite is a starting point, not durable cloud storage: moving to Cosmos DB or Po
 
 ## Lessons from Validation Runs
 
-This journey was validated end to end several times. Each rule below exists because a run broke without it:
+Each rule exists because a validation run broke without it. The [Infrastructure Gate](./PLAN-phase4-azure.md#infrastructure-gate) checks the first three.
 
-- **Azure rejected the deployment as "unusual activity" (`715-123420`).** The agent concluded it was an Azure-side problem and suggested contacting support. The real cause: on some subscriptions, an AI Services account named `ai-<token>` always fails, and any other prefix passes. Hence: the `cog-` prefix, and a gate check for it.
-- **`azd up` failed with `InvalidTemplate` after the preview passed.** A `resourceId()` call passed a resource group name where Azure expects a subscription ID. Hence: a gate check for it. Both failures now cost seconds in `scripts/check-infra.mjs` instead of a failed deployment.
-- **`azd up` failed with `ResourceNotFound` for the search service.** The template read the Azure AI Search admin key in a deployment that could run before the service existed. The plan already warned about it, and the switch to AVM modules brought it back. Hence: a gate check for the ordering.
-- **The post-provision hook failed on a setting Azure had saved.** `az containerapp registry set` returned `InternalServerError` right after the app's identity was created. Hence: the hook confirms the setting and retries once.
-- **The agent wrote run instructions into this README**, even when asked to "tell me". Hence: `PLAN.md` says not to edit it.
-- **The review caught a verifier that didn't match the plan.** The plan requires a comparison question, which catches answers that run out of tokens, but the verifier asked a simple lookup. Hence: fix the verifier in the source, never in a learner's run.
-- **Windows found two more.** `az acr build` crashed printing a ✓ from the build log, and the API couldn't start because nothing created its SQLite folder in the image. Hence: `--no-logs` in the hook, and a plan rule to create the database directory.
-- **A test failed only after checking out the agent's branch.** `api/dist` still held files compiled from `main`. Hence: delete `api/dist` when a test reports `ERR_MODULE_NOT_FOUND`.
-- **Copilot code review asked for a runtime model fallback, twice.** The plan picks the model at deployment time, so the right response was to decline with a reason. Not every review comment needs a code change.
+- **`715-123420` ("unusual activity"):** an AI Services account named `ai-<token>` fails on some subscriptions. The agent blamed Azure and suggested support. Hence the `cog-` prefix.
+- **`InvalidTemplate` after a passing preview:** a `resourceId()` call passed a resource group name as a subscription ID.
+- **`ResourceNotFound` for the search service:** the template read the admin key before the service existed.
+- **`InternalServerError` from `az containerapp registry set`:** Azure had saved the setting. Hence the hook confirms and retries once.
+- **Windows:** `az acr build` crashed printing a ✓, and the API image had no SQLite folder. Hence `--no-logs` and a plan rule for the database directory.
+- **`ERR_MODULE_NOT_FOUND` on the agent's branch:** `api/dist` held files compiled from `main`.
+- **The agent wrote run instructions into this README**, even when asked to "tell me". Hence `PLAN.md` says not to edit it.
+- **A verifier didn't match the plan:** it asked a simple lookup, not a comparison. Fix the verifier in the source, never in a learner's run.
+- **Copilot code review asked twice for a runtime model fallback.** The plan picks the model at deployment time, so the right answer was to decline with a reason.
 
 </details>
 

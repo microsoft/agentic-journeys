@@ -14,12 +14,12 @@ Deploying is the easy part for an agent. Getting a result worth deploying is the
 
 - Turn an architecture diagram into GitHub issues, and settle ambiguous requirements in a plan interview (`grill-plan`) before any code exists
 - Drive an agent with red/green test-driven development (`tdd-builder` and autopilot), stop it from changing the tests with a hook, and prove it with a diff
-- Gate every phase with commands that pass or fail: unit and contract tests, a black-box API verifier, iOS UI tests, an infrastructure check, and a deploy-and-verify step before risky pull requests merge
+- Gate every phase with commands that pass or fail, from unit tests and a black-box API verifier to a deploy-and-verify step before risky pull requests merge
 - Ship dependent work as a stack of pull requests with GitHub Stacked PRs (`gh stack`), required checks, and Copilot code review
 - Review the architecture's cost with an agent, then deploy Azure Functions, Azure SQL, and Microsoft Foundry with `azd`, using managed identity instead of keys
 - Capture what worked as a skill, a script that needs no AI, and a Copilot cloud agent setup that builds the next feature
 
-> 💰 **Estimated Cost**: ~$10–30/month while the Azure resources exist, mostly Azure SQL and AI tokens, plus about 3,000–3,500 Copilot AI credits for the whole journey. Phases 0 to 2 create no Azure resources. Plan on 5–6 hours across a few sessions. About an hour and a half of that is Phase 4, mostly waiting for the cloud agent and CI, and you can [start at any phase](#short-on-time-start-at-a-later-phase). See [Cost Breakdown](#cost-breakdown), and run [Cleanup](#cleanup) when you finish.
+> 💰 **Estimated Cost**: ~$10–30/month while the Azure resources exist, plus about 3,000–3,500 Copilot AI credits for the whole journey. Phases 0 to 2 create no Azure resources. Plan on 5–6 hours across a few sessions, or [start at a later phase](#short-on-time-start-at-a-later-phase). See [Cost Breakdown](#cost-breakdown), and run [Cleanup](#cleanup) when you finish.
 
 ## Prerequisites
 
@@ -31,24 +31,32 @@ Deploying is the easy part for an agent. Getting a result worth deploying is the
 | [GitHub Copilot CLI](https://docs.github.com/en/copilot/how-tos/copilot-cli/cli-getting-started) or the [GitHub Copilot app](https://github.com/features/ai/github-app) | Required (one of them) | Run the coding agent | `copilot --version`, or the app opens and shows that you're signed in |
 | [Node.js](https://nodejs.org/en/download) LTS or later | Required | API, scripts, hooks, and the verifier | `node --version` |
 | [Azure Functions Core Tools](https://learn.microsoft.com/azure/azure-functions/functions-run-local#install-the-azure-functions-core-tools) v4 | Required | Run the API locally | `func --version` |
+
+<details>
+<summary>Also required for Phase 2 and Phase 3: Azure CLI, <code>azd</code>, <code>sqlcmd</code>, and Xcode (Mac only)</summary>
+
+| Host tool | Requirement | Purpose | Validation |
+| --- | --- | --- | --- |
 | [Azure CLI](https://learn.microsoft.com/cli/azure/install-azure-cli) | Required for Phase 3 | Bicep build and lint, and Azure sign-in | `az version` |
 | [Azure Developer CLI (`azd`)](https://learn.microsoft.com/azure/developer/azure-developer-cli/install-azd) 1.28.0 or later | Required for Phase 3 | Preview, provision, and remove the deployment | `azd version` |
 | Go-based [`sqlcmd`](https://learn.microsoft.com/sql/tools/sqlcmd/sqlcmd-download-install) | Required for Phase 3 | The post-provision hook creates the database user | `sqlcmd --version` |
-| [Xcode](https://developer.apple.com/xcode/) 16 or later with an iOS simulator runtime | Required only to run Phase 2 on your machine | Build and test the SwiftUI app | `xcodebuild -version`, then `xcrun simctl list runtimes` shows an iOS runtime |
+| [Xcode](https://developer.apple.com/xcode/) 16 or later with an iOS simulator runtime | Mac only, to run Phase 2 locally | Build and test the SwiftUI app | `xcodebuild -version`, then `xcrun simctl list runtimes` shows an iOS runtime |
 
-You also need a GitHub account, an Azure subscription, and a GitHub Copilot plan. Copilot code review and the Copilot cloud agent (Phase 4) need a plan that includes them. Without Copilot code review, run the setup script with `--no-copilot-review`, run `/review` before you open each pull request, and triage its findings with the same rules. Without the cloud agent, use the local alternative in Phase 4 Step 2. Every gate still runs.
+On a Mac, if `xcrun simctl list runtimes` shows no iOS runtime, run `xcodebuild -downloadPlatform iOS` (about 8 GB). Before Phase 3, confirm that `az account show --output table` shows the subscription you intend to use.
+
+</details>
+
+You also need a GitHub account, an Azure subscription, and a GitHub Copilot plan. Copilot code review and the Copilot cloud agent (Phase 4) need a plan that includes them. Without Copilot code review, run the setup script with `--no-copilot-review`, and run `/review` before you open each pull request. Without the cloud agent, use the local alternative in Phase 4 Step 2. Every gate still runs.
 
 **Before you start:**
 
-1. Run every validation command in the table, and stop to install anything that fails. The [cross-platform installation guide](../../docs/tool-installation.md) has Windows, Mac, and Linux options.
+1. Run every validation command in both tables, and stop to install anything that fails. The [cross-platform installation guide](../../docs/tool-installation.md) has Windows, Mac, and Linux options.
 2. Run `git config --global rerere.enabled true`, so Git remembers conflict resolutions when the stack rebases.
 3. Install the Azure Skills plugin. In Copilot CLI, run `/plugin marketplace add microsoft/azure-skills`, then `/plugin install azure@azure-skills`. In the Copilot app, open **Customize** → **Plugins**, add the `microsoft/azure-skills` marketplace with **Manage marketplaces**, then install `azure`.
 4. Optional: install GitHub's `gh-stack` agent skill so Copilot knows the stack commands: `gh skill install github/gh-stack gh-stack --agent github-copilot --scope user`.
-5. On a Mac, if `xcrun simctl list runtimes` shows no iOS runtime, run `xcodebuild -downloadPlatform iOS` (about 8 GB).
-6. Before Phase 3, confirm that `az account show --output table` shows the subscription you intend to use.
 
 > [!IMPORTANT]
-> **Platform gate:** Every phase works on Windows, Mac, and Linux except running the iOS app. On Windows or Linux, you can still generate the SwiftUI app in Phase 2. The `ios` CI check runs its tests on a GitHub-hosted macOS runner.
+> **Platform gate:** Every phase works on Windows, Mac, and Linux except running the iOS app. On Windows or Linux, you still generate the SwiftUI app in Phase 2, and the `ios` CI check runs its tests on a macOS runner.
 
 ### Acceptance criteria
 
@@ -65,7 +73,7 @@ You're done when:
 
 ## Copilot CLI or the Copilot app
 
-You can do the journey in Copilot CLI or in the Copilot app. They use the same agents, skills, models, and most of the same slash commands, so every prompt in this guide works in both. If a tool is new to you, start with [Copilot CLI for Beginners](https://github.com/github/copilot-cli-for-beginners) or [Copilot app for Beginners](https://github.com/github/copilot-app-for-beginners).
+You can do the journey in Copilot CLI or in the Copilot app. They use the same agents, skills, models, and most of the same slash commands, so every prompt in this guide works in both. The app also adds repository scripts, a built-in browser, and parallel sessions. If a tool is new to you, start with [Copilot CLI for Beginners](https://github.com/github/copilot-cli-for-beginners) or [Copilot app for Beginners](https://github.com/github/copilot-app-for-beginners).
 
 Phase 0 Step 1 creates your workspace with a script. Then do these steps in your tool:
 
@@ -73,7 +81,7 @@ Phase 0 Step 1 creates your workspace with a script. Then do these steps in your
 | --- | --- | --- |
 | 1. Open the workspace | `cd ../smart-todo-workspace/journeys/smart-todo`, then `copilot`. Trust the folder when Copilot asks: Copilot runs the repository's hook only in a trusted folder. | Select **+** next to **Projects**, select **Open folder**, and choose `smart-todo-workspace`. |
 | 2. Start a session | Done in step 1. | Start a session in the project and select **Current checkout**, not **New worktree**. |
-| 3. Set the working folder | Done in step 1. | Send this prompt first: `Work in journeys/smart-todo. Paths in my prompts are relative to it.` |
+| 3. Accept the repository configuration | Done in step 1. | When the app asks, review and accept `.github/github-app.yml`. Setup created it. It tells the agent to work in `journeys/smart-todo`, so prompt paths are relative to that folder. |
 | 4. Confirm the agent, skill, and hook | Run `/env`. It lists the `tdd-builder` agent, the `grill-plan` skill, and a `preToolUse` hook from `.github/hooks/tdd-guard.json`. | Open **Customize** → **Skills** and filter on **Project** to find `grill-plan`. Find `tdd-builder` in the agent picker below the prompt box. |
 
 Use this table to find each feature that the guide uses:
@@ -81,6 +89,7 @@ Use this table to find each feature that the guide uses:
 | Feature | Copilot CLI | Copilot app |
 | --- | --- | --- |
 | Shell commands (`gh stack`, gate commands) | A second terminal, or a `!` prefix: `!gh stack view` | The **Terminal** tab. Run `cd journeys/smart-todo` first. Select **+** → **Terminal** to open more terminals. |
+| Run the API (Phase 1 Step 4) | Three terminals, as Step 4 describes | After you create the API worktree in Step 4, run the **Prepare API worktree** script, then **Start Azurite** and **Start API**. Run the verifier in the **Terminal** tab. |
 | Attach a file, issue, or pull request | `@file` and `#<number>` | The same: `@` and `#` |
 | Autopilot | `/autopilot <objective>` | Select **Autopilot** in the mode menu, then send the prompt without `/autopilot` |
 | Plan mode | `/plan`, or Shift+Tab | Select **Plan** in the mode menu |
@@ -90,9 +99,9 @@ Use this table to find each feature that the guide uses:
 | Continue later | `copilot --continue`, or `/resume` | Select the session in the sidebar |
 
 > [!IMPORTANT]
-> **In the Copilot app, use Current checkout.** Phases 1 to 3 build one stack of branches in one checkout, and the gate commands use paths relative to `journeys/smart-todo`. A **New worktree** session puts the work on a different branch in a different folder, so `gh stack` and the paths in this guide don't match.
+> **In the Copilot app, use Current checkout.** Phases 1 to 3 build one stack of branches in one checkout. A **New worktree** session works on a different branch in a different folder, so `gh stack` and the paths in this guide don't match.
 
-**Start a new session for each phase** (`/new` in the CLI, or a new session in the app). The issues and plans hold the context that the next phase needs, and a short session uses fewer AI credits. During a long phase, use `/context` to see how full the context window is, and `/compact` to make it smaller.
+**Start a new session for each phase** (`/new` in the CLI, or a new session in the app). The issues and plans hold the context that the next phase needs, and a short session uses fewer AI credits. In a long phase, `/context` shows how full the context window is, and `/compact` makes it smaller.
 
 For another agentic coding tool, run: **"Copy or adapt this repository's `.github/skills` and `.github/agents` into your supported locations, preserving their behavior and reporting anything unsupported."**
 
@@ -146,16 +155,16 @@ Each of these tools does a job you'd otherwise do by hand:
 | Copilot | `@file` and `#issue` mentions | Attach the diagram and mockups, and point prompts at issues and pull requests |
 | Copilot | [`grill-plan`](../../.github/skills/grill-plan/SKILL.md) skill | Interviews you about the plan's Decision Points and posts the decisions to the issue |
 | Copilot | [`tdd-builder`](../../.github/agents/tdd-builder.agent.md) custom agent | Writes failing tests (red), then code that passes them (green), without changing the tests |
-| Copilot | Autopilot | Keeps working until the objective passes; in the CLI, `/plan` and `/fleet` split work across subagents (optional) |
+| Copilot | Autopilot | Keeps working until the objective passes. In the CLI, `/fleet` can split work across subagents |
 | Copilot | `/review` and `/rubber-duck` | Local code review and a second opinion before you open a pull request |
-| Copilot | Azure Skills plugin | Pricing, Bicep schemas, and deployment checks for the cost review and the infrastructure |
+| Copilot | Azure Skills plugin | Pricing, Bicep schemas, and deployment checks |
 | GitHub | Rulesets, CI, and Copilot code review | Block the merge until the checks pass and the review threads are resolved |
 | GitHub | Stacked pull requests (`gh stack`) | Keep three dependent phases reviewable as separate pull requests |
-| GitHub | Copilot cloud agent with `copilot-setup-steps.yml` | Delivers a feature from an issue in its own sandbox, through the same gates |
+| GitHub | Copilot cloud agent with `copilot-setup-steps.yml` | Delivers a feature from an issue, through the same gates |
 | Your repository | `tdd-guard` hook and `copilot-instructions.md` | Block changes to frozen tests, and give every session the same rules |
 | Your repository | Skills, scripts, and an agentic workflow | Turn what worked into something repeatable, then automatic |
 
-Prompts that say "Use the tdd-builder agent" or "Use the grill-plan skill" load them from `.github/agents` and `.github/skills`. SmartTodo itself uses AI too: gpt-5-mini breaks each goal into steps, with an explicit output format and defensive parsing.
+Prompts that say "Use the tdd-builder agent" or "Use the grill-plan skill" load them from `.github/agents` and `.github/skills`.
 
 ### The workflow
 
@@ -167,11 +176,11 @@ Prompts that say "Use the tdd-builder agent" or "Use the grill-plan skill" load 
 
 Each pull request shows only its own phase's changes, and you can start the next phase while the last one is in review. `gh stack` creates the layers, opens their pull requests, and merges them. Phase 4 uses ordinary pull requests.
 
-**Each red phase is tagged** (`phase1-red`, `phase2-red`, `phase3-red`). While a tag exists, a Copilot hook ([TDD Guard](./PLAN.md#tdd-guard)) blocks the agent from changing the tests it protects, and from moving or deleting the tag. Only you unlock the tests: before a prompt that must change tests, run `git tag -d <tag>` in a terminal, and the agent tags its new red commit again. The hook can't check every shell command, so each green gate also runs `git diff --exit-code <tag>` on the tests. If that diff fails, the agent changed a test, so read it. If the test was wrong, commit only the test change as a new red commit, move the tag with `git tag -f <tag>`, and commit the code as green. If the test was right, restore it with `git checkout <tag> -- <file>` and ask the agent to fix the code.
+**Each red phase is tagged** (`phase1-red`, `phase2-red`, `phase3-red`). While a tag exists, a Copilot hook ([TDD Guard](./PLAN.md#tdd-guard)) blocks the agent from changing the tests it protects, and from moving or deleting the tag. Only you unlock the tests: before a prompt that must change tests, run `git tag -d <tag>` in a terminal, and the agent tags its new red commit again. The hook can't check every shell command, so each green gate also runs `git diff --exit-code <tag>` on the tests. If that diff fails, the agent changed a test. [TDD Guard](./PLAN.md#tdd-guard) shows how to keep or restore it.
 
 Steps marked 🐙 use GitHub.com features and need your own repository.
 
-**Which model?** Use a frontier model for the plan interview, the red phases, and infrastructure (`/model` in the CLI, or the model control in the app). Smaller models are often enough for green phases, because the tests tell them exactly when they're done. Check spending with `/usage`. To cap it in the CLI, add `--max-ai-credits <n>` after `/autopilot`, set a session limit with `/limits`, or start with `copilot --max-ai-credits <n>`.
+**Which model?** Use a frontier model for the plan interview, the red phases, and infrastructure. Smaller models are often enough for green phases, because the tests tell them exactly when they're done. To check and cap AI credits, see [Cost Breakdown](#cost-breakdown).
 
 <details>
 <summary><strong>When something fails</strong></summary>
@@ -200,7 +209,7 @@ If the journey itself looks wrong, not just your run of it, [report a journey pr
 
 ### Short on time? Start at a later phase
 
-Phases 1 to 3 take 45–90 minutes each, and Phase 4 about an hour and a half, most of it waiting for the cloud agent. To start at a later one, run the setup script with `--start-at <phase>`. It puts the finished code of the earlier phases on `main` from the journey's [checkpoints](./PLAN.md#checkpoints), and every gate still applies to the phase you build. Create all the issues in Phase 0, and close the ones for phases you skipped.
+Phases 1 to 3 take 45–90 minutes each, and Phase 4 about an hour and a half, mostly waiting for the cloud agent. To start later, run the setup script with `--start-at <phase>`. It puts the earlier phases' finished code ([checkpoints](./PLAN.md#checkpoints)) on `main`, and every gate still applies to the phase you build. Create all the issues in Phase 0, and close the ones for phases you skipped.
 
 | Start at | Before you begin |
 | --- | --- |
@@ -214,13 +223,13 @@ Phases 1 to 3 take 45–90 minutes each, and Phase 4 about an hour and a half, m
 
 ### Step 1: Create the workspace and repository 🐙
 
-The app gets its own workspace and GitHub repository, so this repository stays untouched. That setup is the same every time, so it's a script rather than a prompt. From this repository's root, run:
+The app gets its own workspace and GitHub repository, so this repository stays untouched. From this repository's root, run:
 
 ```text
 node journeys/smart-todo/setup/setup.mjs
 ```
 
-It copies the journey into `../smart-todo-workspace`, adds the TDD Guard hook and starter Copilot instructions (`.github/copilot-instructions.md`), commits it, creates a public `smart-todo` repository with CI, protects `main` with a ruleset, and waits for the first CI run. Add `--private` for a private repository (rulesets there need GitHub Pro, Team, or Enterprise), `--no-copilot-review` if your plan doesn't include Copilot code review (see [Prerequisites](#prerequisites)), or `--start-at <phase>` to [start at a later phase](#short-on-time-start-at-a-later-phase). `--help` lists every option.
+It copies the journey into `../smart-todo-workspace`, adds the TDD Guard hook and starter Copilot instructions, creates a public `smart-todo` repository with CI, protects `main` with a ruleset, and waits for the first CI run. [Workspace Setup](./PLAN.md#workspace-setup) lists every step. Add `--private` for a private repository (rulesets there need GitHub Pro, Team, or Enterprise), `--no-copilot-review` if your plan doesn't include Copilot code review (see [Prerequisites](#prerequisites)), or `--start-at <phase>` to [start at a later phase](#short-on-time-start-at-a-later-phase). `--help` lists every option.
 
 **Gate:** The script ends with `Ruleset: active` and `CI on main: success`.
 
@@ -309,7 +318,7 @@ The failures must be assertions or `Not implemented` errors. Import or compile e
 
 ### Step 3: Green: let the agent make them pass
 
-Autopilot keeps working until the objective is met. In the app, select **Autopilot** in the mode menu and send each `/autopilot` prompt in this guide without `/autopilot`.
+Autopilot keeps working until the objective is met. In the app, select **Autopilot** in the mode menu and leave `/autopilot` out of each prompt.
 
 ```
 > /autopilot Use the tdd-builder agent for the green phase of issue
@@ -354,7 +363,7 @@ Run the API from its own worktree, a second checkout of the repository, so it ke
 git worktree add --detach ../../../smart-todo-api phase-1-api
 ```
 
-Then use three terminals. In the app, open a **Terminal** tab for each one.
+Then use three terminals. In the Copilot app, open a **Terminal** tab for each one, or run the **Prepare API worktree**, **Start Azurite**, and **Start API** scripts instead of the first two terminals.
 
 1. In one terminal, from `smart-todo-api/journeys/smart-todo/src/api`, copy `local.settings.example.json` to `local.settings.json`, run `npm ci`, and start the storage emulator with `npm run azurite`.
 2. In a second terminal, from the same folder, run `npm run build`, then `func start`. If port 7071 is in use, use `func start --port <port>` and that port below.
@@ -402,7 +411,7 @@ Watch the checks with `gh pr checks --watch`, or in the app's **Pull requests** 
 
 **Leave the pull request open** when its checks are green and its threads are resolved. The whole stack merges from the top at the end of Phase 3 ([why](./PLAN.md#stacked-pull-requests)).
 
-**💡 What you're learning:** Each reviewer finds things the others miss: tests catch contract bugs, `/review` catches gaps in the plan, and Copilot code review caught a model parameter that gpt-5-mini rejects in production. Layers of review pay off. Extra rounds don't, because each one finds something new in the last fix.
+**💡 What you're learning:** Each reviewer finds things the others miss: tests catch contract bugs, `/review` catches gaps in the plan, and Copilot code review caught a model parameter that gpt-5-mini rejects in production. Extra review rounds don't pay off, because each one finds something new in the last fix.
 
 ---
 
@@ -412,7 +421,7 @@ Watch the checks with `gh pr checks --watch`, or in the app's **Pull requests** 
   <img src="./images/phase2-ios.webp" alt="Phase 2: SwiftUI App" width="800" />
 </p>
 
-This phase starts from [mockups](./images/mockups/smart-todo-mockups.png) instead of an architecture diagram. The starter app in [`starter/ios`](./starter/ios) already has the todo list, adding a todo, the API client, and their tests, so you'll build the screen where the AI lives: the Todo Detail screen, where you generate steps and check them off. The tests run against an in-app fake client, so they need no running API.
+This phase starts from [mockups](./images/mockups/smart-todo-mockups.png) instead of an architecture diagram. The starter app in [`starter/ios`](./starter/ios) already has the todo list, adding a todo, the API client, and their tests. You'll build the Todo Detail screen, where you generate steps and check them off. The tests use an in-app fake client, so they need no running API.
 
 > **New to Swift?** `Codable` handles JSON like TypeScript interfaces, `async/await` works as in JavaScript, and `#if DEBUG` is a compile-time flag. XCTest runs unit tests, and XCUITest drives the app in a simulator the way a person would.
 
@@ -461,13 +470,16 @@ git diff --exit-code phase2-red -- src/ios/SmartTodoTests src/ios/SmartTodoUITes
 git diff --exit-code main -- scripts/test-ios.mjs starter/ios
 ```
 
-The first runs the tests and proves the starter's own tests are still intact, the second proves the green phase didn't change the new tests, and the third proves nobody touched the test runner or the starter.
+The first runs the tests and checks the starter's tests. The diffs prove that nobody changed the new tests, the test runner, or the starter.
 
 On Windows or Linux, skip to Step 5. The `ios` CI check runs the tests on a macOS runner.
 
 ### Step 4: Try it
 
 Open `src/ios/SmartTodo.xcodeproj` in Xcode, select an iPhone simulator, and run it (⌘R) against the local API from Phase 1. In Xcode 27 and later, the simulator window is in the **Device Hub** app. Add "Plan a weekend camping trip", generate steps, check them all off, and confirm the list shows `completed`.
+
+<details>
+<summary>Optional (Mac): explore the app in other appearances and text sizes</summary>
 
 The UI test proves the flow someone scripted; exploratory testing finds what nobody did. Change the simulator's appearance and text size, relaunch, and look:
 
@@ -479,10 +491,12 @@ xcrun simctl io booted screenshot smart-todo-dark-xxl.png
 
 Try a very long title and a todo with seven steps too. Restore the defaults with `appearance light` and `content_size large`. When you find a real bug, turn it into an XCUITest first, then fix it.
 
+</details>
+
 <details>
 <summary>Optional (Copilot CLI): let Computer Use inspect the app</summary>
 
-Computer Use lets an agent read the running app's accessibility tree and screenshots. It needs an interactive session and Accessibility and Screen Recording permissions for the **Copilot Computer Use** helper app. Run `/computer`, then ask: `Inspect SmartTodo in Device Hub and report layout problems, truncated text, and differences from the mockups, with screenshots. Do not change code.` In Xcode 27 it can read the simulated app but not tap or type into it, so put the app in each state yourself. Its results vary, so it isn't a gate.
+Computer Use reads the running app's accessibility tree and screenshots. It needs an interactive session and Accessibility and Screen Recording permissions for the **Copilot Computer Use** helper app. Run `/computer`, then ask: `Inspect SmartTodo in Device Hub and report layout problems, truncated text, and differences from the mockups, with screenshots. Do not change code.` In Xcode 27 it can read the simulated app but not tap or type into it, so put the app in each state yourself. Its results vary, so it isn't a gate.
 
 </details>
 
@@ -494,7 +508,7 @@ Computer Use lets an agent read the running app's accessibility tree and screens
   description close #<ios-issue>. Don't merge it.
 ```
 
-The pull request's base is `phase-1-api`, so it shows only the iOS changes, and GitHub shows both pull requests as one stack. Phases 2 and 3 skip Copilot code review to save time; you ran the full review loop in Phase 1. To get one anyway, run `gh pr edit <pr-number> --add-reviewer @copilot` and triage it with the Phase 1 prompt.
+Its base is `phase-1-api`, so it shows only the iOS changes. Phases 2 and 3 skip Copilot code review to save time; you ran the full review loop in Phase 1. To get one anyway, run `gh pr edit <pr-number> --add-reviewer @copilot` and triage it with the Phase 1 prompt.
 
 Leave this pull request open too; it merges with the rest of the stack in Phase 3.
 
@@ -558,7 +572,7 @@ Read the infrastructure diff too (`/diff` in the CLI, or the **Changes** tab in 
 
 ### Step 4: Preview, deploy, and verify
 
-Have `azd` reuse your Azure CLI sign-in, then let the agent prepare the environment: provider registration, your subscription and principal, the region, and the model version.
+Have `azd` reuse your Azure CLI sign-in, then let the agent prepare the environment.
 
 ```text
 azd config set auth.useAzCliAuth true
@@ -569,7 +583,7 @@ azd config set auth.useAzCliAuth true
   PLAN-phase3-azure.md describes. Don't run azd up.
 ```
 
-To set the values yourself instead, use the commands in [Environment Preparation](./PLAN-phase3-azure.md#environment-preparation). Then run the full gate, which adds an Azure preview. The preview deploys nothing, but `azd` creates the empty, tagged resource group, which `azd up` then uses and [Cleanup](#cleanup) deletes:
+To set the values yourself, use the commands in [Environment Preparation](./PLAN-phase3-azure.md#environment-preparation). Then run the full gate. Its Azure preview deploys nothing, but it creates the empty, tagged resource group that `azd up` uses and [Cleanup](#cleanup) deletes:
 
 ```text
 node scripts/check-infra.mjs
@@ -581,7 +595,7 @@ When it passes, deploy. Run this yourself so you can watch its output:
 azd up
 ```
 
-`azd up` ends with the post-provision hook, which creates the database user for the Function App's SQL identity and prints `Post-provision SQL setup complete.` The API creates its own tables and seed data on its first request. Some `azd` versions hide hook output, so if you don't see that line, run `node infra/hooks/postprovision.js`; it's safe to rerun. If it fails, use the "When something fails" prompt.
+`azd up` ends with the post-provision hook, which creates the database user for the Function App's SQL identity and prints `Post-provision SQL setup complete.` Some `azd` versions hide hook output. If you don't see that line, run `node infra/hooks/postprovision.js`; it's safe to rerun. If it fails, use the "When something fails" prompt.
 
 Confirm that the hook removed its temporary firewall rule. Only `AllowAzureServices` should remain. Use the resource group from `azd env get-value RESOURCE_GROUP_NAME` and the part of `azd env get-value SQL_SERVER_NAME` before the first dot:
 
@@ -617,7 +631,7 @@ Get the URL with `azd env get-value API_URL`, set the `#if DEBUG` value of `Conf
   <img src="./images/knowledge-ladder.webp" alt="Prompt, Skill, Script: a prompt discovers how to do something and costs AI credits and attention; a skill (SKILL.md) repeats it well and still costs AI credits; a script (scaffold-infra.mjs and check-infra.mjs) is free and deterministic" width="650" />
 </p>
 
-A prompt discovers how to do something. A skill repeats it well, because the agent starts with the lessons. A script is free, fast, and gives the same result every time, so use one when the result stops changing. To load the new skill, run `/skills reload` in the CLI. In the app, find it in **Customize** → **Skills**.
+A skill repeats what a prompt discovered, because the agent starts with the lessons. A script is free and gives the same result every time, so use one when the result stops changing. To load the new skill, run `/skills reload` in the CLI. In the app, find it in **Customize** → **Skills**.
 
 ### Step 7: Ship 🐙
 
@@ -637,7 +651,7 @@ gh stack merge <pr-number> --yes --squash
 gh stack sync --prune
 ```
 
-`gh stack merge` lands this pull request and every layer below it, each as its own squash commit on `main`, and merges nothing unless every layer meets every rule. `gh pr merge` and auto-merge can't merge stack layers. `gh stack sync --prune` then deletes the merged branches. The red tags have done their job, so delete them, or the hook keeps those tests frozen in Phase 4:
+`gh stack merge` lands this pull request and every layer below it, each as its own squash commit on `main`, and merges nothing unless every layer meets every rule ([Stacked Pull Requests](./PLAN.md#stacked-pull-requests)). `gh pr merge` and auto-merge can't merge stack layers. `gh stack sync --prune` then deletes the merged branches. The red tags have done their job, so delete them, or the hook keeps those tests frozen in Phase 4:
 
 ```text
 git tag -d phase1-red phase2-red phase3-red
@@ -673,7 +687,7 @@ git switch -c phase-4-factory
 Triage the Copilot code review as before, then enable auto-merge. After it merges:
 
 1. Run `gh workflow run copilot-setup-steps.yml` and confirm it succeeds with `gh run list --workflow copilot-setup-steps.yml`.
-2. In the repository's **Settings**, open **Copilot** → **Cloud agent** and turn off **Require approval for workflow runs**, so CI runs on the agent's pushes without you approving each one. It's safe here because `ci.yml` uses no secrets.
+2. In the repository's **Settings**, open **Copilot** → **Cloud agent** and turn off **Require approval for workflow runs**. It's safe here because `ci.yml` uses no secrets.
 
 **Gate:** Don't assign the agent until this setting is off. GitHub has no API for it, so no script can check it for you. With it on, the agent ends its session while CI waits for you, and never sees whether its code builds.
 
@@ -688,14 +702,14 @@ The cloud agent branches from `main` when you assign it, so confirm that `git lo
 
 To assign from the command line instead, see [Assign the Cloud Agent](./PLAN-phase4-factory.md#assign-the-cloud-agent).
 
-You can also hand work to the cloud agent from the CLI: `/delegate` sends your current session to GitHub, and Copilot opens a pull request from it. Assigning the issue is the better fit here, because it starts from the issue's full description. While the agent works, you can follow its pull request in the app's **Pull requests** view or with `gh pr view <number> --web`.
+In the CLI, `/delegate` also hands a session to the cloud agent, but assigning the issue gives it the issue's full description. Follow the pull request in the app's **Pull requests** view or with `gh pr view <number> --web`.
 
 **Without the cloud agent:** create a worktree for the issue (in the app, a **New worktree** session) and run the tdd-builder agent's full cycle locally: `Use the tdd-builder agent for the full cycle of issue #<number>.` Then ship it through the same pull request steps.
 
 ### Step 3: Be the reviewer
 
 1. Read the red commit's test names, which the agent lists in the description. Did it understand the issue?
-2. When a check fails, paste the error line from the check log into a `@copilot` comment. The agent can't build Swift in its Linux environment, so the `ios` check is how it learns the app doesn't compile.
+2. When a check fails, paste its error line into a `@copilot` comment. The agent can't build Swift on Linux, so the `ios` check is how it learns the app doesn't compile.
 3. Select **Ready for review** (`gh pr ready <number>`); a draft can't merge, and Copilot code review starts only after the pull request leaves draft. Remove the `[WIP]` prefix from the title, because the squash commit on `main` uses it.
 4. Triage the Copilot code review. Put every fix in one `@copilot` comment so the agent pushes once.
 5. Run [Verify Before Merge](./PLAN.md#verify-before-merge): `gh pr checkout <number>`, `azd deploy api`, and the deployed verifier. On a Mac, also run `node scripts/test-ios.mjs` and the app from the branch. CI runs in UTC, so a time-zone bug in date code passes the `ios` check and fails on your Mac.
@@ -743,7 +757,7 @@ The next step is a factory that runs without anyone starting it. This repository
 | Storage Account | Standard LRS | ~$1 |
 | **Total** | | **~$10-30/month** |
 
-**Copilot (the whole journey, with a frontier model):** about 3,000–3,500 AI credits in local sessions, measured in the last validation run: roughly 60 for Phase 0, 1,050 for Phase 1 (more with the optional `/fleet`), 500 for Phase 2 (including about 350 for the Phase 1 Copilot code review), 1,400 for Phase 3, and 60 for Phase 4, plus the cloud agent's own sessions. Review triage, red tests that need a fix, and the infrastructure session are the largest costs. Cap a run with `/autopilot --max-ai-credits <n>`, or a session with `/limits`.
+**Copilot (the whole journey, with a frontier model):** about 3,000–3,500 AI credits in local sessions in the last validation run, plus the cloud agent's own sessions. Phase 3 used about 1,400, Phase 1 about 1,050 (more with the optional `/fleet`), and Phase 2 about 500, including the Phase 1 Copilot code review. Review triage, red tests that need a fix, and the infrastructure session are the largest costs. Check spending with `/usage`. In the CLI, cap a run with `/autopilot --max-ai-credits <n>`, or a session with `/limits` or `copilot --max-ai-credits <n>`.
 
 **GitHub Actions:** free for public repositories on standard runners. For private repositories, macOS minutes (the `ios` check) count at a higher rate than Linux and Windows minutes. The Copilot cloud agent uses Actions minutes too.
 
@@ -756,34 +770,34 @@ The next step is a factory that runs without anyone starting it. This repository
 
 | Symptom | Cause and fix |
 | --- | --- |
-| A required check says "Expected — Waiting for status to be reported" | A job named `api`, `ios`, or `infra` never ran, usually because of a `paths` filter or a renamed job. Every job must always run and succeed when its area doesn't exist yet ([Continuous Integration](./PLAN.md#continuous-integration)). |
-| The pull request merged before Copilot code review posted | Auto-merge was on when the pull request opened. Handle the late comments in a follow-up pull request, and enable auto-merge only after the review from now on. |
-| A pull request shows "no checks reported" | It conflicts with `main`, and GitHub doesn't run workflows on a conflicting pull request. Merge `origin/main`, resolve, and push (or ask `@copilot` to). |
+| A required check says "Expected — Waiting for status to be reported" | A job named `api`, `ios`, or `infra` never ran, usually because of a `paths` filter or a renamed job. Every job must always run ([Continuous Integration](./PLAN.md#continuous-integration)). |
+| The pull request merged before Copilot code review posted | Auto-merge was on when the pull request opened. Handle the late comments in a follow-up pull request. Enable auto-merge only after the review. |
+| A pull request shows "no checks reported" | It conflicts with `main`, so GitHub runs no workflows on it. Merge `origin/main`, resolve, and push (or ask `@copilot` to). |
 | Checks never start on the cloud agent's pull request, or its last comment says CI is blocked or `action_required` | The run waits for approval, and the agent ended its session before it could read the result. Turn off **Require approval for workflow runs** (Settings → Copilot → Cloud agent), approve with `gh run rerun <run-id>`, and paste any failing check's error line in one `@copilot` comment. |
-| The cloud agent's pull request has only a plan commit, and its session ended | The session hit its time limit (30 minutes by default) before pushing, so its other commits are gone. Check the "Running Copilot cloud agent" run log for `The operation was canceled`. Close the pull request, unassign `copilot-swe-agent[bot]`, and assign the issue again. |
-| The agent says the TDD guard blocked a change | A red tag froze those tests. In a green phase, the guard did its job. If the change is right, run `git tag -d <tag>` in a terminal and repeat the prompt. In Phase 4, delete any red tags that are left. |
+| The cloud agent's pull request has only a plan commit, and its session ended | The session hit its 30-minute time limit before pushing, so its other commits are gone. The "Running Copilot cloud agent" run log shows `The operation was canceled`. Close the pull request, unassign `copilot-swe-agent[bot]`, and assign the issue again. |
+| The agent says the TDD guard blocked a change | A red tag froze those tests, so the guard did its job. If the change is right, run `git tag -d <tag>` in a terminal and repeat the prompt. In Phase 4, delete any red tags that are left. |
 | The TDD guard never blocks anything | Copilot CLI runs repository hooks only in a trusted folder. Restart `copilot` in the workspace, trust the folder, and check that `/env` lists a `preToolUse` hook from `.github/hooks/tdd-guard.json`. |
-| Green stops and says a red test can't pass | The agent is following its rule not to edit tests. Read the tests it names; if you agree, use the red-fix prompt in [Phase 1 Step 3](#step-3-green-let-the-agent-make-them-pass). |
+| Green stops and says a red test can't pass | The agent is following its rule. Read the tests it names. If you agree, use the red-fix prompt in [Phase 1 Step 3](#step-3-green-let-the-agent-make-them-pass). |
 | `gh pr merge` or auto-merge fails on a stack layer | Stack layers merge with `gh stack merge <pr-number> --yes --squash`, which also merges the unmerged layers below it. |
 | A layer shows "needs rebase", or the stack merge reports a non-linear history | A lower layer or `main` moved. Run `gh stack sync`, or `gh stack rebase` and then `gh stack push`. On a conflict, resolve it and run `gh stack rebase --continue`. |
 | `gh stack submit` warns `Could not create stack: Pull request #<n> is merged` | A lower layer merged before the layers above it had pull requests. Link the open ones into a stack with `gh stack link <pr-number> <pr-number>`, bottom first, then merge from the top. |
-| `gh stack submit` exits with code 9 | Stacked pull requests aren't available for the repository (the feature is in public preview). Open ordinary pull requests with the same bases, and merge them from the bottom up. |
+| `gh stack submit` exits with code 9 | Stacked pull requests (public preview) aren't available for the repository. Open ordinary pull requests with the same bases, and merge them from the bottom up. |
 | The Functions host stops when you switch branches | Run the API from the detached API worktree, not the stack checkout. |
 | `setup.mjs` says the ruleset isn't enforced | Rulesets on private repositories need GitHub Pro, Team, or Enterprise. Make the repository public and rerun with `--resume`, or rerun with `--resume --allow-unprotected` to continue knowing the gates don't block merging. |
 | The red phase fails with import or compile errors | Ask the agent for stubs that throw `Not implemented`, so tests compile and fail on assertions. |
 | `xcodebuild` can't find tests, or a new Swift file isn't compiled | Start from `starter/ios`, whose synchronized folders include every file in each target folder and whose shared scheme includes both test targets. Don't edit `project.pbxproj`. |
 | `setup.mjs` stops partway, or says the workspace or repository already exists | After a failure on GitHub, fix the cause and rerun with `--resume`. To start over, remove `../smart-todo-workspace` and delete the repository, or pass a new `--workspace <path>` and `--repo <name>`. |
-| `npm run azurite` fails with `EADDRINUSE` on port 10000 | Another storage emulator, such as an Azurite container, already uses ports 10000–10002. The API's `UseDevelopmentStorage=true` setting works with it, so skip `npm run azurite` and run `func start`. |
+| `npm run azurite` fails with `EADDRINUSE` on port 10000 | Another storage emulator, such as an Azurite container, already uses ports 10000–10002. The API works with it, so skip `npm run azurite` and run `func start`. |
 | Functions finds no functions locally | `"main"` in `package.json` must be `"dist/functions/*.js"`, and run `npm run build` before `func start`. |
 | Functions logs `Worker was unable to load entry point` with `ERR_MODULE_NOT_FOUND`, and every route returns 404 | A relative import is missing its `.js` extension. Tests pass because Vitest resolves it; Node.js doesn't. Set `module` and `moduleResolution` to `NodeNext`, add the extensions, and rebuild ([Data Access Layer](./PLAN-phase1-api.md#data-access-layer), "ES modules"). |
 | The Function App returns 500 on database calls | The managed identity lacks database access, or `AZURE_SQL_SERVER` isn't the full `<sql-name>.database.windows.net` name. Rerun `node infra/hooks/postprovision.js` as the Microsoft Entra administrator. |
-| AI step generation returns 503 in Azure | Right after the first deployment, the AI role assignment can take up to 10 minutes to apply, so wait and rerun the verifier. Then check that `AI_PROVIDER=foundry` and the `AZURE_AI_ENDPOINT` and `AZURE_AI_DEPLOYMENT` settings exist, that the Function App's system-assigned identity has **Cognitive Services OpenAI User** on the Foundry account, and that the request uses `max_completion_tokens`, not `max_tokens`. |
+| AI step generation returns 503 in Azure | After the first deployment, the AI role assignment can take up to 10 minutes to apply, so wait and rerun the verifier. Then check that `AI_PROVIDER=foundry`, `AZURE_AI_ENDPOINT`, and `AZURE_AI_DEPLOYMENT` are set, that the Function App's identity has **Cognitive Services OpenAI User** on the Foundry account, and that the request uses `max_completion_tokens`, not `max_tokens`. |
 | A soft-deleted Cognitive Services account blocks redeployment | `az cognitiveservices account list-deleted`, then `az cognitiveservices account purge --name <name> --resource-group <rg> --location <location>`. |
 | `azd deploy` fails during the Oryx TypeScript build | Don't exclude `src/` or `tsconfig.json` in `.funcignore`, and remove `azure-functions-core-tools` from `package.json` if the agent added it; `func` is a host tool. |
 | The iOS app can't reach the API | Locally, the API must run on `localhost:7071`. For Azure, `Config.apiBaseURL` must match `azd env get-value API_URL`, use `https://`, and have no trailing slash. |
-| The `ios` check fails in CI but passes on your Mac | GitHub's macOS runners are much slower than a Mac. Read the assertion line that `test-ios.mjs` prints. If a UI test couldn't find an element, check that the screen is a `ScrollView`, not a lazy `Form` or `List`, and that every wait is at least 10 seconds ([Test Strategy](./PLAN-phase2-ios.md#test-strategy)). Each caused CI-only failures in validation runs. |
+| The `ios` check fails in CI but passes on your Mac | GitHub's macOS runners are much slower than a Mac. Read the assertion line that `test-ios.mjs` prints. If a UI test couldn't find an element, check that the screen is a `ScrollView`, not a lazy `Form` or `List`, and that every wait is at least 10 seconds ([Test Strategy](./PLAN-phase2-ios.md#test-strategy)). |
 | The simulator says the application failed preflight checks | Uninstall SmartTodo from the simulator, restart it, run **Product > Clean Build Folder**, and launch again. |
-| The first request after idle takes 5–10 seconds | Expected: Flex Consumption scales to zero, and the first request after a deployment also applies database migrations. |
+| The first request after idle takes 5–10 seconds | Expected: Flex Consumption scales to zero, and the first request after a deployment applies database migrations. |
 
 </details>
 
@@ -820,14 +834,14 @@ Remove the API worktree with `git worktree remove ../../../smart-todo-api`. If y
 
 This journey was run end to end eight times before publishing. Each rule in it exists because a run broke without it:
 
-- **Agents bend tests and gates when stuck.** Autopilot changed two tests after a first pass refused to, and one agent added a metadata field with the text that an infrastructure rule expected. Five red tests also used fakes that production code couldn't use, so green stopped, and an agent tagged red before it found its own falsely green tests. Hence: the red-tag diff gates and the TDD guard hook, a gate that checks only deployable resources, the red-fix prompt, and tagging red last.
-- **Local fakes hide production bugs.** gpt-5-mini rejected `max_tokens`, a SQL date was bound as a string, one SQL batch ran a seed before the migration it needed, an import without a `.js` extension passed every test but loaded no functions, and the iOS app hung on every HTTPS request while plain HTTP to `localhost` worked. Hence: boundary tests, `NodeNext` with a load check in `npm run check`, Verify Before Merge, and running the app against Azure in Phase 3.
-- **Review costs add up.** Auto-merge merged a pull request four minutes before Copilot's review posted real findings. Each extra review round found something in the last fix, and triage took 15 to 30 minutes on each layer. Hence: auto-merge only after the review, one round with one push, and a full review loop only in Phase 1.
-- **Stacks merge once, from the top.** Merging the bottom layer early moved the next pull request to `main`, started an unplanned review, and broke the stack.
-- **Azure rejects what offline checks miss.** A storage account name had a hyphen, a fix renamed a live App Service plan and created a second one, and SQL rejected the Entra administrator that a service principal set. Hence: a name rule in the gate, never renaming deployed resources, and the service principal row in [Environment Preparation](./PLAN-phase3-azure.md#environment-preparation).
-- **Deployment scripts must survive failure and Windows.** The hook left a temporary SQL firewall rule open twice, and the Windows launcher rejected a JMESPath query with parentheses. Hence: cleanup in `finally`, and JSON filtered in JavaScript.
-- **UI work needs a head start and stable tests.** Building the whole iOS app took 48 to 88 minutes, and a lazy SwiftUI `Form` made the UI test fail about one CI run in eight. Hence: a starter app, a `ScrollView`, and 10-second waits.
-- **The cloud agent needs time and feedback.** Assigned before Phase 2 merged, it rebuilt the iOS app. It ended its session while CI waited for approval, and once hit its 30-minute limit before it pushed. Hence: assign after the stack merges, turn off workflow approval, and push as soon as green passes.
+- **Agents bend tests and gates when stuck.** Hence the red-tag diff gates, the TDD guard hook, the red-fix prompt, and a gate that checks only deployable resources.
+- **Local fakes hide production bugs.** gpt-5-mini rejected `max_tokens`, and an import without a `.js` extension passed every test but loaded no functions. Hence boundary tests, a load check in `npm run check`, and Verify Before Merge.
+- **Review costs add up.** Auto-merge merged a pull request before Copilot's review posted, and each extra round found something in the last fix. Hence auto-merge only after the review, and one round with one push.
+- **Stacks merge once, from the top.** Merging the bottom layer early broke the stack.
+- **Azure rejects what offline checks miss.** Hence a name rule in the gate, and never renaming deployed resources.
+- **Deployment scripts must survive failure and Windows.** Hence firewall cleanup in `finally`, and JSON filtered in JavaScript.
+- **UI work needs a head start and stable tests.** A lazy SwiftUI `Form` made the UI test fail about one CI run in eight. Hence a starter app, a `ScrollView`, and 10-second waits.
+- **The cloud agent needs time and feedback.** Hence: assign after the stack merges, and turn off workflow approval.
 
 </details>
 

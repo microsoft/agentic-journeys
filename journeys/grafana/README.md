@@ -37,8 +37,20 @@ The signed-in Azure account must have permission to create resource groups, Cont
 3. Run `azd config set auth.useAzCliAuth true`, so `azd` reuses your Azure CLI sign-in.
 4. Inside `copilot`, install the Azure Skills plugin once: `/plugin marketplace add microsoft/azure-skills`, then `/plugin install azure@azure-skills`.
 
-> [!NOTE]
-> GitHub Copilot CLI is the documented and validated command-line path. You may adapt the deployment prompt for another agentic coding tool. For another tool, run: **"Copy or adapt this repository's `.github/skills` into your supported skills or instructions location, preserving their behavior and reporting anything unsupported."**
+### In the Copilot app
+
+Every prompt in this guide also works in the [GitHub Copilot app](https://github.com/features/ai/github-app). Use this table to find each feature:
+
+| Step | In the Copilot app |
+| --- | --- |
+| Open the repository | Select **+** next to **Projects**, select **Open folder**, and choose your `agentic-journeys` clone. Start a session with **Current checkout**. When the app asks, review and accept `.github/github-app.yml`. |
+| Install the Azure plugin | Open **Customize** → **Plugins**, add the `microsoft/azure-skills` marketplace with **Manage marketplaces**, then install `azure`. |
+| Select the agent | Select `oss-to-azure-deployer` in the agent picker below the prompt box, instead of `/agent`. |
+| Plan mode and `/diff` | Select **Plan** in the mode menu. Review uncommitted changes in the **Changes** tab. |
+| Deploy | Run `azd up` in the **Terminal** tab. |
+| Verify | Run the **Verify Grafana** script. Then ask the agent to open the Grafana URL in the app's browser and confirm that the login page loads. |
+
+For another agentic coding tool, run: **"Copy or adapt this repository's `.github/skills` into your supported skills or instructions location, preserving their behavior and reporting anything unsupported."**
 
 ### Acceptance criteria
 
@@ -220,68 +232,19 @@ Open the printed URL, sign in as `admin`, and look at your panel. Keep the dashb
 
 ## Configuration Reference
 
-### Environment Variables
-
-| Variable | Value | Description |
-|----------|-------|-------------|
-| `GF_SECURITY_ADMIN_USER` | `admin` | Admin username |
-| `GF_SECURITY_ADMIN_PASSWORD` | (secret) | Admin password |
-| `GF_SERVER_HTTP_PORT` | `3000` | HTTP port |
-| `GF_SERVER_ROOT_URL` | Auto-configured | Public URL |
-| `GF_AUTH_ANONYMOUS_ENABLED` | `false` | Disable anonymous access |
-| `GF_DATABASE_TYPE` | `sqlite3` | Default database |
-| `GF_LOG_MODE` | `console` | Log output mode |
-| `GF_LOG_LEVEL` | `info` | Log verbosity |
-
-### Container Resources
+The agent applies these values from the [`grafana-azure` skill](../../.github/skills/grafana-azure/SKILL.md). Its [environment variables](../../.github/skills/grafana-azure/config/environment-variables.md) and [health probes](../../.github/skills/grafana-azure/config/health-probes.md) files have the full detail, including PostgreSQL settings.
 
 | Setting | Value |
 |---------|-------|
-| Image | `docker.io/grafana/grafana:latest` |
-| CPU | 0.5 cores |
-| Memory | 1 GiB |
-| Min Replicas | 0 (scale-to-zero) |
-| Max Replicas | 1 (required for SQLite) |
-| Scale Rule | HTTP requests (10 concurrent per replica) |
+| Port | `3000` |
+| Admin user | `admin` (password stored as a secret) |
+| Anonymous access | Disabled |
+| Database | SQLite (`GF_DATABASE_TYPE=sqlite3`) |
+| CPU and memory | 0.5 cores, 1 GiB |
+| Replicas | Minimum 0 (scale-to-zero), maximum 1 |
+| Health probes | `/api/health`, with a 5-minute startup window |
 
-Keep `maxReplicas: 1` while using SQLite. Each replica would otherwise have its own database, so dashboards, users, and sessions could differ between requests even without a restart. Scale-to-zero remains available with `minReplicas: 0`.
-
-### Health Probes
-
-Grafana starts fast (~15-30 seconds) and provides a dedicated health endpoint at `/api/health`.
-
-| Probe | Initial Delay | Period | Failure Threshold |
-|-------|---------------|--------|-------------------|
-| Startup | n/a | 10s | 30 (5 min max) |
-| Liveness | 15s | 30s | 3 |
-| Readiness | n/a | 10s | 3 |
-
-Health endpoint response:
-
-```json
-{"commit": "abc123", "database": "ok", "version": "10.x.x"}
-```
-
-### Storage: SQLite vs PostgreSQL
-
-**SQLite (default):**
-- Zero setup, embedded in the container
-- ⚠️ Dashboards lost on container restart (ephemeral storage)
-- Good for dev/testing
-
-**PostgreSQL (production):**
-Add these environment variables for persistent storage:
-
-```yaml
-GF_DATABASE_TYPE: postgres
-GF_DATABASE_HOST: your-server.postgres.database.azure.com
-GF_DATABASE_NAME: grafana
-GF_DATABASE_USER: grafana
-GF_DATABASE_PASSWORD: <secret>
-GF_DATABASE_SSL_MODE: require
-```
-
-**Alternative:** Mount Azure Files to `/var/lib/grafana` for persistent SQLite, keeping `maxReplicas: 1`. Persistence doesn't make SQLite suitable for multiple Grafana replicas; those require a shared PostgreSQL or MySQL database.
+Keep `maxReplicas: 1` while using SQLite, even with an Azure Files mount at `/var/lib/grafana`. Multiple replicas need PostgreSQL.
 
 </details>
 
@@ -303,50 +266,35 @@ GF_DATABASE_SSL_MODE: require
 
 ## Troubleshooting
 
+For causes, more fixes, and Azure CLI commands, see the skill's [troubleshooting.md](../../.github/skills/grafana-azure/troubleshooting.md).
+
 ### `azd up` fails with `no matching manifest for windows`
 
-**Cause:** `azure.yaml` declares Grafana as a service with `image:`, so azd pulls the image through your local Docker, which is running Windows containers.
-
-**Fix:** Grafana's image is already set in the Bicep, so azd has nothing to package. Ask the agent to remove the `services:` block from `azure.yaml`, then rerun `azd up`. You don't need Docker for this journey.
+**Fix:** Ask the agent to remove the `services:` block from `azure.yaml`, then rerun `azd up`. The image is set in Bicep, so azd doesn't need Docker to pull it.
 
 ### Container Won't Start
 
-Ask the agent to diagnose:
+Ask the agent to diagnose. The usual cause is health probes that are too aggressive.
 
 ```
 > My Grafana container won't start. Check the logs and tell me what's wrong.
 ```
 
-The agent uses `azure_deploy_app_logs` to pull logs and identify the issue, typically health probes that are too aggressive. The Bicep templates in `infra-grafana/` include proper timing.
-
 ### 502 Bad Gateway
 
-**Cause:** This typically happens on the first request after the container scales from zero. Cold start takes 30-60s. This is a one-time delay, not a persistent issue.
-
-**Fix:** Wait 30-60 seconds and retry. For production, set `minReplicas: 1` to keep one instance warm.
+**Cause:** A cold start after scale-to-zero takes 30-60 seconds. **Fix:** Wait and retry. For production, set `minReplicas: 1`.
 
 ### Login Fails
 
-**Cause:** Password not set correctly, or special characters causing shell escaping issues.
-
-**Fix:**
-
-Ask the agent:
+**Fix:** Ask the agent to check the password. If it finds shell escaping issues, use alphanumeric passwords and redeploy.
 
 ```
 > My Grafana login isn't working. Check if the admin password environment variable is set correctly.
 ```
 
-If the agent finds shell escaping issues, use alphanumeric passwords and redeploy.
-
 ### Dashboards Lost After Restart
 
-**Cause:** SQLite stores data in ephemeral container storage.
-
-**Fix:**
-1. Add Azure Files volume mount for `/var/lib/grafana`
-2. Switch to PostgreSQL backend (recommended for production)
-3. Export dashboards as JSON and use Grafana provisioning
+**Cause:** SQLite uses ephemeral container storage. **Fix:** Mount Azure Files at `/var/lib/grafana`, or switch to PostgreSQL for production.
 
 ---
 
@@ -354,21 +302,11 @@ If the agent finds shell escaping issues, use alphanumeric passwords and redeplo
 
 ### Can't Connect to Data Sources
 
-**Fix:**
-1. Ensure data sources are in the same VNet or publicly accessible
-2. For Azure services, use private endpoints
-3. Check NSG rules if using VNet integration
+**Fix:** Put data sources in the same VNet or make them publicly accessible. For Azure services, use private endpoints.
 
 ### Out of Memory (OOMKilled)
 
-**Fix:** Increase memory in Bicep:
-
-```bicep
-resources: {
-  cpu: json('0.5')
-  memory: '2Gi'  // Increase from 1Gi
-}
-```
+**Fix:** Ask the agent to increase the container memory in Bicep from `1Gi` to `2Gi`, then redeploy.
 
 </details>
 
@@ -376,28 +314,12 @@ resources: {
 
 ## Key Learnings
 
-- **Plan, preview, then deploy.** A read-only plan and `azd provision --preview` show what you'll pay for before anything exists.
-- **Embedded storage is still a persistence decision.** SQLite data is ephemeral in this container deployment, so plan for that before production.
-- **Scale-to-zero cold starts are normal.** 30-60s on first request isn't an error.
+- **Plan, preview, then deploy.** A read-only plan and `azd provision --preview` show the cost before anything exists.
+- **Embedded storage is a persistence decision.** SQLite data is lost on restart, and each replica would get its own database. Keep one replica, and use PostgreSQL or Azure Files for data you want to keep.
+- **Cold starts are normal.** Wait 30-60 seconds and retry a 502 before you debug.
+- **Public images need no azd service and no Docker.**
+- **Pass secrets through argument arrays or environment variables,** never through an interpolated shell command.
 - **Same agent, different skills.** The agent loaded `grafana-azure` instead of `n8n-azure` and adapted automatically.
-- **Simpler apps mean simpler infrastructure.** No database dependency means fewer moving parts to break.
-
----
-
-<details>
-<summary>Lessons from validation runs</summary>
-
-## Lessons from Validation Runs
-
-This journey was validated end to end several times. Recent runs passed on the first try, and earlier ones produced these rules:
-
-- **The first request after idle returned 502.** With `minReplicas: 0`, Grafana scales to zero, and the first request waits 30 to 60 seconds for a cold start. Hence: wait and retry before you debug, and point probes and the verifier at `/api/health`, which also reports database status.
-- **Dashboards disappeared after a restart.** SQLite lives in the container's local storage. That's by design in this journey, and the [Assignment](#assignment) lets you see it happen. Hence: use PostgreSQL or an Azure Files mount for anything you want to keep.
-- **More replicas would have split the data.** Each replica would get its own SQLite database, so users and dashboards would differ from request to request. Hence: `maxReplicas: 1` while Grafana uses SQLite.
-- **`azd up` failed on Windows with `no matching manifest for windows`.** The generated `azure.yaml` declared Grafana as a service with `image:`, so azd pulled the image through local Docker, which was running Windows containers. The image is already set in Bicep, so the fix removed the `services:` block. Hence: public-image deployments have no azd service, and need no Docker.
-- **Generated passwords got weakened to survive shell quoting.** Hence: pass secrets through argument arrays or environment variables, never through an interpolated shell command.
-
-</details>
 
 ---
 

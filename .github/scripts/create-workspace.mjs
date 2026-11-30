@@ -14,7 +14,8 @@ const USAGE = `Usage: node .github/scripts/create-workspace.mjs <journey> [--wor
 
 Copies journeys/<journey>, .github/agents, .github/skills, .github/scripts, and docs
 into a new Git repository next to this one (default: ../<journey>-workspace), so the
-application you build becomes its own repository and this one stays untouched.
+application you build becomes its own repository and this one stays untouched. It also
+adds the journey's GitHub Copilot app settings as .github/github-app.yml.
 
 Journeys: ${JOURNEYS.join(', ')}
 `;
@@ -49,13 +50,16 @@ if (existsSync(workspace) && readdirSync(workspace).length > 0) {
 }
 
 const EXCLUDED = new Set(['node_modules', '.azure', 'dist', 'build', 'coverage', 'test-results', 'playwright-report', '.DS_Store']);
+// The journey's Copilot app settings template becomes the workspace's .github/github-app.yml.
+const appConfig = path.join(repoRoot, 'journeys', journey, 'github-app.yml');
 mkdirSync(workspace, { recursive: true });
 for (const relative of [`journeys/${journey}`, '.github/agents', '.github/skills', '.github/scripts', 'docs']) {
   cpSync(path.join(repoRoot, relative), path.join(workspace, relative), {
     recursive: true,
-    filter: (item) => !EXCLUDED.has(path.basename(item)),
+    filter: (item) => !EXCLUDED.has(path.basename(item)) && path.resolve(item) !== appConfig,
   });
 }
+cpSync(appConfig, path.join(workspace, '.github', 'github-app.yml'));
 
 writeFileSync(path.join(workspace, '.gitignore'), `# Secrets
 .env

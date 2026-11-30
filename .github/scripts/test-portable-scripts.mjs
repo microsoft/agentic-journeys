@@ -71,6 +71,8 @@ for (const journey of ['weather-view', 'aimarket']) {
     const result = run('node', [join(root, '.github', 'scripts', 'create-workspace.mjs'), journey, '--workspace', workspace]);
     expect(result.status === 0, result.output);
     expect(existsSync(join(workspace, 'journeys', journey, 'PLAN.md')), 'PLAN.md missing');
+    expect(existsSync(join(workspace, '.github', 'github-app.yml')), '.github/github-app.yml missing');
+    expect(!existsSync(join(workspace, 'journeys', journey, 'github-app.yml')), 'github-app.yml template copied into the journey folder');
     const ignore = readFileSync(join(workspace, '.gitignore'), 'utf8');
     for (const pattern of ['.azure/', '*.db', '*.db-wal', '*.db-shm', 'node_modules/']) expect(ignore.includes(pattern), `.gitignore lacks ${pattern}`);
     expect(run('git', ['-C', workspace, 'status', '--porcelain']).output.trim() === '', 'workspace has uncommitted files');
@@ -85,6 +87,20 @@ check('SmartTodo setup.mjs --local creates a workspace', () => {
   expect(existsSync(join(workspace, 'journeys', 'smart-todo', 'src', 'ios')) || existsSync(join(workspace, 'journeys', 'smart-todo', 'starter', 'ios')), 'iOS starter missing');
   expect(existsSync(join(workspace, '.github', 'hooks', 'tdd-guard.json')) && existsSync(join(workspace, '.github', 'hooks', 'tdd-guard.mjs')), 'TDD guard hook missing');
   expect(existsSync(join(workspace, '.github', 'copilot-instructions.md')), 'starter copilot-instructions.md missing');
+  expect(existsSync(join(workspace, '.github', 'github-app.yml')), '.github/github-app.yml missing');
+});
+
+check('app-session-setup copies local settings and never writes a lockfile', () => {
+  const api = join(temp, 'app-setup', 'journey', 'src', 'api');
+  mkdirSync(api, { recursive: true });
+  writeFileSync(join(api, 'package.json'), '{ "name": "api", "private": true }\n');
+  writeFileSync(join(api, 'local.settings.example.json'), '{}\n');
+  const script = join(root, '.github', 'scripts', 'app-session-setup.mjs');
+  const result = run('node', [script, join(temp, 'app-setup', 'journey')]);
+  expect(result.status === 0 && result.output.includes('PASS'), result.output);
+  expect(existsSync(join(api, 'local.settings.json')), 'local.settings.json not copied');
+  expect(!existsSync(join(api, 'package-lock.json')), 'created a package-lock.json');
+  expect(run('node', [script, join(temp, 'app-setup', 'missing')]).status !== 0, 'missing folder passed');
 });
 
 check('SmartTodo TDD guard hook freezes tests while a red tag exists', () => {

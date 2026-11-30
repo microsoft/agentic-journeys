@@ -124,6 +124,10 @@ Every journey README MUST follow this exact structure. Reference `journeys/aimar
 
 <Read-only preflight command block and explicit stop-on-failure rule.>
 
+### In the Copilot app
+
+<A short table that maps the journey's steps to the GitHub Copilot app: open the folder as a project with **Current checkout**, accept `.github/github-app.yml`, the agent picker instead of `/agent`, **Plan** mode and the **Changes** tab, the **Terminal** tab, the journey's run or verify scripts, and the app's browser for checks. Keep the journey self-contained: put the table in the journey, not in a shared doc. Follow it with "For another agentic coding tool, run: …" and the standard instruction to copy or adapt `.github/skills`. For build journeys, add `journeys/<journey>/github-app.yml` (instructions that name the journey folder, an `Install dependencies` script on `session.create` that runs `node .github/scripts/app-session-setup.mjs journeys/<journey>`, run scripts that use `npm --prefix`, and a `server_ready_pattern`). `create-workspace.mjs` copies it to the workspace's `.github/github-app.yml`.>
+
 ### Acceptance criteria
 
 <Concrete local, deployed, screenshot, and cleanup completion checks.>

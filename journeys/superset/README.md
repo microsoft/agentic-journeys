@@ -40,8 +40,21 @@ The signed-in Azure account must have permission to create AKS, PostgreSQL Flexi
 3. Run `azd config set auth.useAzCliAuth true`, so `azd` reuses your Azure CLI sign-in.
 4. Inside `copilot`, install the Azure Skills plugin once: `/plugin marketplace add microsoft/azure-skills`, then `/plugin install azure@azure-skills`.
 
-> [!NOTE]
-> GitHub Copilot CLI is the documented and validated command-line path. You may adapt the deployment prompt for another agentic coding tool. For another tool, run: **"Copy or adapt this repository's `.github/skills` into your supported skills or instructions location, preserving their behavior and reporting anything unsupported."**
+### In the Copilot app
+
+Every prompt in this guide also works in the [GitHub Copilot app](https://github.com/features/ai/github-app). Use this table to find each feature:
+
+| Step | In the Copilot app |
+| --- | --- |
+| Open the repository | Select **+** next to **Projects**, select **Open folder**, and choose your `agentic-journeys` clone. Start a session with **Current checkout**. When the app asks, review and accept `.github/github-app.yml`. |
+| Install the Azure plugin | Open **Customize** → **Plugins**, add the `microsoft/azure-skills` marketplace with **Manage marketplaces**, then install `azure`. |
+| Select the agent | Select `oss-to-azure-deployer` in the agent picker below the prompt box, instead of `/agent`. |
+| Plan mode and `/diff` | Select **Plan** in the mode menu. Review uncommitted changes in the **Changes** tab. |
+| Deploy | Run `azd up` in the **Terminal** tab. |
+| The what-if while you wait | Ask the Container Apps question in a new **Chat** instead of `/fork`. A chat has no branch, so the deployment session keeps its context. |
+| Verify | In the **Terminal** tab, run the verifier from `journeys/superset`. Then ask the agent to open the Superset URL in the app's browser and confirm that the sign-in page loads. |
+
+For another agentic coding tool, run: **"Copy or adapt this repository's `.github/skills` into your supported skills or instructions location, preserving their behavior and reporting anything unsupported."**
 
 ### Acceptance criteria
 
@@ -266,100 +279,21 @@ You should land on the Superset home page (`/superset/welcome/`). To build your 
 
 ## Configuration Reference
 
-### Environment Variables
+The agent applies these values from the [`superset-azure` skill](../../.github/skills/superset-azure/SKILL.md). See its [environment variables](../../.github/skills/superset-azure/config/environment-variables.md) for the full `superset_config.py`, [health probes](../../.github/skills/superset-azure/config/health-probes.md), and the [psycopg2 manifest](../../.github/skills/superset-azure/troubleshooting.md#issue-1-psycopg2-not-found).
 
-| Variable | Value | Description |
-|----------|-------|-------------|
-| `SQLALCHEMY_DATABASE_URI` | `postgresql://...?sslmode=require` | Full PostgreSQL connection string |
-| `SUPERSET_SECRET_KEY` | (32+ char string) | Flask secret key for session signing |
-| `SUPERSET_CONFIG_PATH` | `/app/pythonpath/superset_config.py` | Path to config file |
-| `PYTHONPATH` | `/psycopg2-lib` | Include psycopg2 installation location |
-| `ADMIN_USERNAME` | `admin` | Admin username |
-| `ADMIN_PASSWORD` | (secret) | Admin password |
-| `SUPERSET_WEBSERVER_PORT` | `8088` | Default Superset port |
-| `GUNICORN_WORKERS` | `2` | Number of Gunicorn workers |
-| `GUNICORN_TIMEOUT` | `120` | Request timeout in seconds |
+| Setting | Value |
+|---------|-------|
+| Database | `SQLALCHEMY_DATABASE_URI` with `?sslmode=require` (required by Azure PostgreSQL) |
+| Secret key | `SUPERSET_SECRET_KEY`, 32+ characters |
+| Config file | `superset_config.py` ConfigMap at `/app/pythonpath/` (`SUPERSET_CONFIG_PATH`) |
+| PostgreSQL driver | `psycopg2-binary` in an emptyDir at `/psycopg2-lib`, on `PYTHONPATH` in both containers |
+| Admin user | `admin` (password stored as a secret) |
+| Port and workers | `8088`, 2 Gunicorn workers, 120-second timeout |
+| Web container (request/limit) | CPU 250m/1000m, memory 512Mi/2Gi |
+| Init container (request/limit) | CPU 100m/500m, memory 256Mi/1Gi |
+| Health probes | `/health`; liveness waits 90s, readiness 45s, startup allows 10 minutes |
 
-**Critical:** Azure PostgreSQL requires `?sslmode=require` in the connection string.
-
-### superset_config.py (Required)
-
-⚠️ **Superset does not read environment variables directly for database configuration.** Create a `superset_config.py` file that maps the environment variables to Superset's configuration:
-
-```python
-import os
-
-SQLALCHEMY_DATABASE_URI = os.environ.get(
-    'SQLALCHEMY_DATABASE_URI',
-    'sqlite:////app/superset_home/superset.db'
-)
-SECRET_KEY = os.environ.get('SUPERSET_SECRET_KEY', 'change-me')
-
-WTF_CSRF_ENABLED = True
-WTF_CSRF_EXEMPT_LIST = []
-WTF_CSRF_TIME_LIMIT = 60 * 60 * 24 * 365  # 1 year, extended for long dashboard sessions
-
-FEATURE_FLAGS = {
-    "DASHBOARD_NATIVE_FILTERS": True,
-    "DASHBOARD_CROSS_FILTERS": True,
-    "ENABLE_TEMPLATE_PROCESSING": True,
-}
-```
-
-This is deployed as a Kubernetes ConfigMap mounted at `/app/pythonpath/`.
-
-### psycopg2 Installation (Critical)
-
-The official `apache/superset:latest` image does not include `psycopg2` for PostgreSQL. Without it, Superset silently falls back to SQLite.
-
-**Solution:** Install to an emptyDir volume shared between init and main containers:
-
-```yaml
-volumes:
-- name: psycopg2-install
-  emptyDir: {}
-
-initContainers:
-- name: superset-init
-  command: ["/bin/sh", "-c"]
-  args:
-    - |
-      pip install psycopg2-binary --target=/psycopg2-lib
-      PYTHONPATH=/psycopg2-lib superset db upgrade
-      PYTHONPATH=/psycopg2-lib superset fab create-admin ... || true
-      PYTHONPATH=/psycopg2-lib superset init
-  volumeMounts:
-  - name: psycopg2-install
-    mountPath: /psycopg2-lib
-
-containers:
-- name: superset
-  env:
-  - name: PYTHONPATH
-    value: "/psycopg2-lib"
-  volumeMounts:
-  - name: psycopg2-install
-    mountPath: /psycopg2-lib
-```
-
-### Container Resources
-
-| Component | CPU Request | CPU Limit | Memory Request | Memory Limit |
-|-----------|-------------|-----------|----------------|--------------|
-| Superset Web | 250m | 1000m | 512Mi | 2Gi |
-| Init Container | 100m | 500m | 256Mi | 1Gi |
-
-### Health Probes
-
-Superset takes **60-90+ seconds** to start due to database migrations and Flask initialization.
-
-| Probe | Initial Delay | Period | Failure Threshold | Max Wait |
-|-------|---------------|--------|-------------------|----------|
-| Startup | n/a | 10s | 60 | 10 minutes |
-| Liveness | 90s | 15s | 5 | n/a |
-| Readiness | 45s | 10s | 5 | n/a |
-
-Health endpoint: `GET /health` → `{"status": "OK"}` (HTTP 200)
+⚠️ Without `superset_config.py` and `psycopg2`, Superset silently falls back to SQLite.
 
 </details>
 
@@ -389,65 +323,45 @@ Health endpoint: `GET /health` → `{"status": "OK"}` (HTTP 200)
 
 ## Troubleshooting
 
+For causes, more fixes, and diagnostic commands, see the skill's [troubleshooting.md](../../.github/skills/superset-azure/troubleshooting.md).
+
 ### Deployment Failed (`azd up` errors)
 
-**Common causes:**
-1. **Provider not registered**: Run `az provider register --namespace Microsoft.ContainerService` and retry
-2. **Subscription quota exceeded**: Check your VM quota with `az vm list-usage --location <region>`. AKS needs at least 4 vCPUs.
-3. **Region capacity**: Try a different region if you see capacity errors
+**Fix:** Run `az provider register --namespace Microsoft.ContainerService` and retry. Also check that `az vm list-usage --location <region>` shows at least 4 free vCPUs, or try another region for capacity errors.
 
 ### `azd up` fails on PostgreSQL or the registry, although the preview passed
 
-`azd provision --preview` doesn't run every Azure validation, so some errors only appear in `azd up`. Two seen in validation runs:
-
-- `AvailabilityZoneNotAvailable`: the Bicep pins PostgreSQL to availability zone `1`, which isn't available for every subscription in `westus`. Remove the `availabilityZone` property.
-- `DisableExport_PublicNetworkAccessMustBeDisabled`: the registry disables exports while public access is on. Remove the `exportPolicy` override.
-
-Both are one-line fixes. Use the "When something fails" prompt, then rerun `azd up`; it keeps the resources that already succeeded.
+**Fix:** For `AvailabilityZoneNotAvailable`, remove the PostgreSQL `availabilityZone`. For `DisableExport_PublicNetworkAccessMustBeDisabled`, remove the registry's `exportPolicy` override. Then rerun `azd up`.
 
 ### The hook's health check times out, but the pod is Running
 
-**Cause:** The Azure load balancer probes `/` instead of `/healthz`, gets a 404, and drops every public request, even though Superset answers inside the cluster. This happens when the ingress annotation that sets the probe path loses its backslashes in the remote shell that `az aks command invoke` uses.
+**Cause:** The load balancer probes `/` instead of `/healthz`. `az network lb show --resource-group <node-resource-group> --name kubernetes --query "probes[].requestPath"` must print `/healthz`.
 
-**Check:** `az network lb show --resource-group <node-resource-group> --name kubernetes --query "probes[].requestPath"` must print `/healthz`.
-
-**Fix:** Put double quotes around the whole `--set-string` value in the hook's `helm upgrade` command, then rerun `azd up`. If the agent instead moves the health check inside the cluster, reject that change: the verifier checks the public URL because that's what you'll use.
+**Fix:** In the hook's `helm upgrade` command, write a doubled backslash before each dot in the `--set-string` annotation key (`service\\.beta\\.kubernetes\\.io/...=/healthz`), then rerun `azd up`. Don't add double quotes: the hook's Windows launcher rejects them. Reject any change that moves the health check inside the cluster.
 
 ### Applying the Ingress fails with `failed calling webhook "validate.nginx.ingress.kubernetes.io"`
 
-**Cause:** The hook applied the Ingress seconds after installing NGINX, before its admission webhook had an endpoint. It's a race, so it doesn't happen every time.
-
-**Fix:** Use the "When something fails" prompt. The fix is to wait with `kubectl rollout status deployment/ingress-nginx-controller -n ingress-nginx` before applying the Ingress, then rerun `azd up`.
+**Fix:** Have the hook run `kubectl rollout status deployment/ingress-nginx-controller -n ingress-nginx` before it applies the Ingress, then rerun `azd up`.
 
 ### ModuleNotFoundError: No module named 'psycopg2'
 
 **Also appears as:** `Context impl SQLiteImpl` in logs (should be `PostgresqlImpl`).
 
-**Cause:** psycopg2-binary not installed or not in PYTHONPATH.
-
 **Fix:** Install with `pip install psycopg2-binary --target=/psycopg2-lib` and set `PYTHONPATH=/psycopg2-lib` in **both** init and main containers.
-
-Ask the agent to diagnose:
 
 ```
 > Superset logs show SQLiteImpl instead of PostgresqlImpl. Is psycopg2 installed correctly?
 ```
 
-That log pattern points to a missing psycopg2 installation or `PYTHONPATH` setting. Ask the agent to check both containers.
-
 ### SQLALCHEMY_DATABASE_URI Not Recognized
 
 **Symptom:** Superset uses SQLite even though the env var is set.
 
-**Cause:** Superset doesn't read env vars directly. It needs `superset_config.py`.
-
-**Fix:** Create a ConfigMap with `superset_config.py` that reads `os.environ.get('SQLALCHEMY_DATABASE_URI')`, mount it, and set `SUPERSET_CONFIG_PATH`.
+**Fix:** Mount a ConfigMap with a `superset_config.py` that reads `os.environ.get('SQLALCHEMY_DATABASE_URI')`, and set `SUPERSET_CONFIG_PATH`.
 
 ### `az aks command invoke` fails with "Operation returned an invalid status 'OK'"
 
-**Cause:** The AKS run-command pod couldn't be scheduled, almost always because the cluster has one node and Superset and the ingress controller already use its CPU. The CLI hides the real reason.
-
-**Fix:** Ask the agent to set the node pool to two nodes in `infra-superset/` and scale the running cluster to match, then rerun the hook:
+**Cause:** The cluster has one node, so the AKS run-command pod can't be scheduled. **Fix:** Use two nodes:
 
 ```
 > az aks command invoke fails with "invalid status 'OK'". Check whether the
@@ -458,12 +372,7 @@ That log pattern points to a missing psycopg2 installation or `PYTHONPATH` setti
 
 ### Pod Stuck in Init:0/1
 
-**Possible causes:**
-1. PostgreSQL not reachable: check firewall rules
-2. Wrong credentials: verify connection string
-3. psycopg2 not installed: see above
-
-Ask the agent to diagnose:
+**Fix:** Check PostgreSQL firewall rules, the connection string credentials, and the psycopg2 installation:
 
 ```
 > My Superset pod is stuck in Init:0/1. Check the init container logs and test PostgreSQL connectivity.
@@ -471,19 +380,13 @@ Ask the agent to diagnose:
 
 ### "'tcp' is not a valid port number"
 
-**Misleading error.** Despite the wording, this is caused by a missing psycopg2 installation. See the fix above.
+**Fix:** This misleading error means psycopg2 is missing. See the psycopg2 fix above.
 
 ### Permission Denied During pip install
 
-**Cause:** The Superset container runs as non-root with read-only virtualenv.
-
-**Writable locations:** `/psycopg2-lib` (emptyDir), `/tmp`, `/app/superset_home/.local/`
-
-**Fix:** Always use `pip install --target=/psycopg2-lib` with an emptyDir volume.
+**Fix:** The container runs as non-root. Use `pip install --target=/psycopg2-lib` with an emptyDir volume.
 
 ### 500 Internal Server Error
-
-**Check:**
 
 Ask the agent:
 
@@ -503,29 +406,13 @@ Ask the agent:
 
 ## Key Learnings
 
-- **Workload requirements drive the hosting choice.** Superset's init containers, shared volumes, and ConfigMap mounts make AKS a better fit than Container Apps.
-- **emptyDir volumes share data between init and main containers.** This is the pattern for installing runtime dependencies.
-- **"SQLiteImpl" in logs means misconfiguration.** If you see this, the PostgreSQL connection string isn't reaching Superset.
-
----
-
-<details>
-<summary>Lessons from validation runs</summary>
-
-## Lessons from Validation Runs
-
-This journey was validated end to end several times, and it's the one most likely to fail after `azd up` has already spent 15 minutes creating a cluster. Each rule below exists because a run broke without it, and `azd provision --preview` caught none of them:
-
-- **`az aks command invoke` failed with `invalid status 'OK'`.** On one node, Superset and NGINX left no room for the run-command pod. Hence: two nodes.
-- **The public URL timed out while the pod was healthy.** An unquoted Helm setting lost its backslashes in the remote shell, so the load balancer probed `/` and dropped all traffic. The agent's first "fix" moved the verifier's check inside the cluster so it would pass. Hence: the setting is quoted, and a fix may never change the checked-in verifier.
-- **Applying the Ingress failed intermittently.** The hook applied it before NGINX's admission webhook had an endpoint. Hence: the hook waits for the controller first.
-- **`azd up` failed on the database and the registry.** The Bicep pinned PostgreSQL to an availability zone that isn't offered everywhere, and combined registry settings that Azure rejects. Hence: no pinned zone, and no disabled export policy with public access.
-- **The same hook failed on Windows four ways.** Its commands to `az aks command invoke` used double quotes and `&&`, which the Windows launcher rejects, and Helm's banner made `az` crash on a Windows console. Fixing the quotes then broke the load balancer setting again. Hence: remote commands use `; ` instead of `&&` and no quotes, and the setting's dots use a doubled backslash, which works on every OS.
-- **The hook failed with only `azd failed (1)`.** It resolved the repository root one folder too high, so its `azd` commands ran in the wrong place. Hence: the hook supports `--dry-run`, which prints the root it found.
-- **A secret never reached the cluster, and a check couldn't import the database driver.** `az aks command invoke` keeps only a file's base name, so a randomly named secret file didn't match the name the hook applied. `PYTHONPATH` set with `export` in the start command was invisible to `kubectl exec`. Hence: fixed file names inside a random folder, and `PYTHONPATH` declared as a container variable.
-- **Nine failures, one lesson.** Every rule above is now a check in `scripts/check-infra-superset.mjs`, which you write before the infrastructure. It catches each of them in seconds.
-
-</details>
+- **Workload requirements drive the hosting choice.** Init containers, shared volumes, and ConfigMap mounts make AKS a better fit.
+- **emptyDir volumes share data between init and main containers.** Declare `PYTHONPATH` as a container variable, not with `export`.
+- **"SQLiteImpl" in logs** means the PostgreSQL connection isn't reaching Superset.
+- **Use two nodes.** One node leaves no room for the run-command pod.
+- **Never change the verifier to make a check pass.**
+- **Write remote commands for every OS.** Use `; ` instead of `&&`, no double quotes, and a doubled backslash before each dot in the probe setting.
+- **Check before you deploy.** `azd provision --preview` missed every validation-run failure. `scripts/check-infra-superset.mjs` catches them in seconds.
 
 ---
 

@@ -143,6 +143,10 @@ node .github/scripts/verify-weather-view.mjs
 
 Configure the journey E2E repository variables and secrets interactively with `node .github/scripts/setup-journey-tests.mjs`. The script asks before creating or rotating a service-principal credential. Never print or commit secret values.
 
+### GitHub Copilot app settings
+
+Each journey README has an "In the Copilot app" table, so the journey stays self-contained. The app reads `.github/github-app.yml`. This repository's file adds verify scripts for the OSS journeys. Build journeys keep a template (`journeys/<journey>/github-app.yml`, or `journeys/smart-todo/setup/github-app.yml`) that `create-workspace.mjs` or `setup.mjs` copies into the workspace. On `session.create`, the template runs `node .github/scripts/app-session-setup.mjs <journey-dir>`, which copies `local.settings.example.json` and runs `npm ci` only where dependencies are missing.
+
 ---
 
 ## Architecture
@@ -263,20 +267,23 @@ journeys/
 │   └── README.md
 ├── aimarket/                     # Full-stack journey (API + frontend + AI)
 │   ├── README.md
-│   └── PLAN.md
+│   ├── PLAN.md
+│   └── github-app.yml            # Copilot app settings, copied into the workspace
 ├── smart-todo/                   # Full-stack journey (iOS + Functions + AI), test-first with GitHub gates
 │   ├── README.md
 │   ├── PLAN.md                   # Vision, quality gates, CI, rulesets, the pull request stack
 │   ├── PLAN-phase1-api.md … PLAN-phase4-factory.md
-│   ├── setup/                    # setup.mjs, ci.yml, ruleset.json (workspace + repository setup)
+│   ├── setup/                    # setup.mjs, ci.yml, ruleset.json, github-app.yml (workspace + repository setup)
 │   ├── starter/ios/              # Starter SwiftUI app; Phase 2 builds the detail screen
 │   ├── checkpoints/              # Finished code per phase, for --start-at
 │   ├── scripts/test-ios.mjs      # iOS quality gate
 │   └── images/                   # Architecture diagram and UI mockups
 └── weather-view/                 # Static web journey (vanilla JS + Static Web Apps)
     ├── README.md
-    └── PLAN.md
+    ├── PLAN.md
+    └── github-app.yml            # Copilot app settings, copied into the workspace
 .github/
+├── github-app.yml                # Copilot app settings for this repository (OSS journeys)
 ├── agents/
 │   ├── oss-to-azure-deployer.agent.md
 │   └── tdd-builder.agent.md

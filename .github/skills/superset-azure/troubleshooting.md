@@ -51,7 +51,8 @@ initContainers:
     - |
       pip install psycopg2-binary --target=/psycopg2-lib
       PYTHONPATH=/psycopg2-lib superset db upgrade
-      # ...
+      PYTHONPATH=/psycopg2-lib superset fab create-admin ... || true
+      PYTHONPATH=/psycopg2-lib superset init
 
 containers:
 - name: superset
@@ -374,3 +375,31 @@ resources:
 ```
 
 Or use a larger VM size (e.g., Standard_DS3_v2 with 4 vCPU).
+
+---
+
+## Issue 12: `azd up` Fails Before the Cluster Exists
+
+### Symptoms
+
+`azd up` fails while it creates the AKS cluster.
+
+### Possible Causes
+
+1. **Provider not registered:** run `az provider register --namespace Microsoft.ContainerService` and retry.
+2. **Subscription quota exceeded:** check VM quota with `az vm list-usage --location <region>`. AKS needs at least 4 vCPUs.
+3. **Region capacity:** try a different region if you see capacity errors.
+
+---
+
+## Issue 13: Secret Key Error
+
+### Symptoms
+
+```
+SUPERSET_SECRET_KEY must be a non-empty string
+```
+
+### Solution
+
+Set `SUPERSET_SECRET_KEY` in the Kubernetes secret. Use 32 or more characters.

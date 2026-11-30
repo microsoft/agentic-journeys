@@ -1,0 +1,11 @@
+# GitHub Copilot app settings for this repository. The Grafana, n8n, and Superset
+# journeys run from the repository root. Journeys that build an app (WeatherView,
+# AIMarket, SmartTodo) copy their own settings into their workspace. Reference:
+# https://docs.github.com/copilot/reference/github-copilot-app-reference/repository-configuration
+scripts:
+  - name: Verify Grafana
+    command: node .github/scripts/verify-grafana.mjs
+  - name: Verify n8n
+    command: node .github/scripts/verify-n8n.mjs
+  - name: Portable script checks
+    command: node .github/scripts/test-portable-scripts.mjs

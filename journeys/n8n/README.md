@@ -37,8 +37,20 @@ The signed-in Azure account must have permission to create Container Apps, Postg
 3. Run `azd config set auth.useAzCliAuth true`, so `azd` reuses your Azure CLI sign-in.
 4. Inside `copilot`, install the Azure Skills plugin once: `/plugin marketplace add microsoft/azure-skills`, then `/plugin install azure@azure-skills`.
 
-> [!NOTE]
-> GitHub Copilot CLI is the documented and validated command-line path. You may adapt the deployment prompt for the GitHub Copilot app, VS Code agent chat, or another agentic coding tool. For another tool, run: **"Copy or adapt this repository's `.github/skills` into your supported skills or instructions location, preserving their behavior and reporting anything unsupported."**
+### In the Copilot app
+
+Every prompt in this guide also works in the [GitHub Copilot app](https://github.com/features/ai/github-app). Use this table to find each feature:
+
+| Step | In the Copilot app |
+| --- | --- |
+| Open the repository | Select **+** next to **Projects**, select **Open folder**, and choose your `agentic-journeys` clone. Start a session with **Current checkout**. When the app asks, review and accept `.github/github-app.yml`. |
+| Install the Azure plugin | Open **Customize** → **Plugins**, add the `microsoft/azure-skills` marketplace with **Manage marketplaces**, then install `azure`. |
+| Select the agent | Select `oss-to-azure-deployer` in the agent picker below the prompt box, instead of `/agent`. |
+| Plan mode and `/diff` | Select **Plan** in the mode menu. Review uncommitted changes in the **Changes** tab. |
+| Deploy and work in parallel | Run `azd up` in the **Terminal** tab, and keep building the workflow in the session while it runs. |
+| Verify | Run the **Verify n8n** script. Then ask the agent to open the n8n URL in the app's browser and confirm that the sign-in page loads. |
+
+For another agentic coding tool, run: **"Copy or adapt this repository's `.github/skills` into your supported skills or instructions location, preserving their behavior and reporting anything unsupported."**
 
 ### Acceptance criteria
 
@@ -258,56 +270,19 @@ It prints a line of GitHub Zen. Open **Workflows** in n8n to see the workflow th
 
 ## Configuration Reference
 
-### Environment Variables
-
-The deployment automatically configures these n8n environment variables:
-
-| Variable | Value | Description |
-|----------|-------|-------------|
-| `DB_TYPE` | `postgresdb` | Database type |
-| `DB_POSTGRESDB_HOST` | Azure PostgreSQL FQDN | Database server address |
-| `DB_POSTGRESDB_PORT` | `5432` | PostgreSQL port |
-| `DB_POSTGRESDB_DATABASE` | `n8n` | Database name |
-| `DB_POSTGRESDB_SSL_ENABLED` | `true` | Required for Azure PostgreSQL |
-| `DB_POSTGRESDB_SSL_REJECT_UNAUTHORIZED` | `false` | Azure cert compatibility |
-| `DB_POSTGRESDB_CONNECTION_TIMEOUT` | `60000` | 60s timeout for cold starts |
-| `N8N_ENCRYPTION_KEY` | Auto-generated | Encryption key for credentials |
-| `N8N_PORT` | `5678` | n8n default port |
-| `N8N_PROTOCOL` | `https` | Protocol for generated URLs |
-| `N8N_ENDPOINT_HEALTH` | `healthz` | Dedicated health endpoint for probes |
-| `WEBHOOK_URL` | Auto-configured | Set by post-provision hook |
-
-### Container Resources
+The agent applies these values from the [`n8n-azure` skill](../../.github/skills/n8n-azure/SKILL.md). See its [environment variables](../../.github/skills/n8n-azure/config/environment-variables.md) and [health probes](../../.github/skills/n8n-azure/config/health-probes.md) for detail.
 
 | Setting | Value |
 |---------|-------|
-| Image | `docker.io/n8nio/n8n:2.30.6` |
-| CPU | 1.0 core |
-| Memory | 2 GiB |
-| Min Replicas | 1 while verifying the deployment; 0 afterward if you want scale-to-zero |
-| Max Replicas | 3 |
-| Scale Rule | HTTP requests (10 concurrent per replica) |
+| Image and port | `docker.io/n8nio/n8n:2.30.6` on port `5678` |
+| CPU and memory | 1.0 core, 2 GiB |
+| Replicas | 1 to 3 (minimum 0 after verification for scale-to-zero) |
+| Database | PostgreSQL FQDN, SSL required |
+| Health probes | `/healthz`, 60-second liveness delay, 5-minute startup window |
+| Secrets | `postgres-password` and `n8n-encryption-key` (`secretRef`) |
+| `WEBHOOK_URL` | Set by the post-provision hook |
 
-### Health Probes
-
-n8n requires **60+ seconds** to start. Without proper health probes, Azure kills the container before initialization completes.
-
-| Probe | Initial Delay | Period | Failure Threshold | Max Wait |
-|-------|---------------|--------|-------------------|----------|
-| Startup | n/a | 30s | 10 | 5 minutes |
-| Liveness | 60s | 30s | 3 | n/a |
-| Readiness | n/a | 10s | 3 | n/a |
-
-Probe path: `/healthz`. Don't probe `/`; that's the UI root and can redirect or hang while n8n is still initializing.
-
-### Secrets Management
-
-Sensitive values are stored as Container App secrets and referenced via `secretRef`:
-
-- `postgres-password` → `DB_POSTGRESDB_PASSWORD`
-- `n8n-encryption-key` → `N8N_ENCRYPTION_KEY`
-
-Current n8n releases use built-in user management. On first launch, complete the **Set up owner account** flow. Do not generate or configure the removed `N8N_BASIC_AUTH_*` variables.
+Don't probe `/`: the UI root can hang while n8n starts. Don't set the removed `N8N_BASIC_AUTH_*` variables; n8n uses **Set up owner account**.
 
 </details>
 
@@ -331,40 +306,27 @@ After verification, you can set `minReplicas: 0` to reduce idle costs through sc
 
 ## Troubleshooting
 
+For causes, more fixes, and verification commands, see the skill's [troubleshooting.md](../../.github/skills/n8n-azure/troubleshooting.md).
+
 ### Container CrashLoopBackOff
 
 **Symptom:** Container restarts repeatedly, logs show health check failures.
 
-**Cause:** n8n needs 60+ seconds to start, and default health probes kill it too early.
-
-**Fix:** Ensure health probes target `/healthz`, use `initialDelaySeconds: 60` on liveness, and use a five-minute startup window. With the AVM Container App module, that means `failureThreshold: 10` with `periodSeconds: 30`. Keep `minReplicas: 1` until the health check passes.
-
-Ask the agent to diagnose:
+**Fix:** n8n needs 60+ seconds to start. Point all probes at `/healthz`, with a 60-second liveness delay and a five-minute startup window. Keep `minReplicas: 1` until the health check passes. Ask the agent to diagnose:
 
 ```
 > My n8n container keeps restarting. Check the logs and tell me what's wrong.
 ```
 
-The agent uses `azure_deploy_app_logs` to pull logs and identify the issue.
-
 ### Database Connection Refused
 
 **Symptom:** n8n logs show `ECONNREFUSED` or SSL handshake errors.
 
-**Fix:**
-
-1. Set `DB_POSTGRESDB_HOST` to the PostgreSQL fully qualified domain name (FQDN).
-2. Set `DB_POSTGRESDB_SSL_ENABLED=true`.
-3. Set `DB_POSTGRESDB_SSL_REJECT_UNAUTHORIZED=false` for Azure certificate compatibility.
-4. Set `DB_POSTGRESDB_CONNECTION_TIMEOUT=60000` for cold starts.
-5. Restart the Container App revision.
-6. Confirm that the logs no longer contain `ECONNREFUSED` or SSL handshake errors.
+**Fix:** Set `DB_POSTGRESDB_HOST` to the PostgreSQL FQDN, `DB_POSTGRESDB_SSL_ENABLED=true`, `DB_POSTGRESDB_SSL_REJECT_UNAUTHORIZED=false`, and `DB_POSTGRESDB_CONNECTION_TIMEOUT=60000`. Then restart the revision.
 
 ### WEBHOOK_URL Not Set
 
 **Symptom:** Webhooks don't work or n8n displays an incorrect webhook URL.
-
-**Cause:** The Container App FQDN isn't available until after deployment.
 
 **Fix:** Run the post-provision hook from the repository root. It's safe to run more than once:
 
@@ -372,7 +334,7 @@ The agent uses `azure_deploy_app_logs` to pull logs and identify the issue.
 node infra-n8n/hooks/postprovision.js
 ```
 
-The hook checks `/healthz` and `/` six times over 30 seconds and only succeeds if every check returns HTTP 200. If it reports a failure, use the **When something fails** procedure in [Deploy with the Agent](#deploy-with-the-agent).
+If it fails, use the **When something fails** procedure in [Deploy with the Agent](#deploy-with-the-agent).
 
 ### Resource Provider 409 Conflicts
 
@@ -386,16 +348,7 @@ az provider register --namespace Microsoft.OperationalInsights
 
 ### newGuid() Bicep Error
 
-`newGuid()` can only be used as a **parameter default value**:
-
-```bicep
-// ❌ Wrong
-var encryptionKey = newGuid()
-
-// ✅ Correct
-@secure()
-param n8nEncryptionKey string = newGuid()
-```
+**Fix:** Use `newGuid()` only as a **parameter default value**, such as `param n8nEncryptionKey string = newGuid()`, not in a `var`.
 
 </details>
 
@@ -403,27 +356,11 @@ param n8nEncryptionKey string = newGuid()
 
 ## Key Learnings
 
-- **Post-provision hooks** solve circular dependencies (like WEBHOOK_URL needing the deployed URL).
-- **Azure MCP tools provide current Bicep schemas.** This lets the agent use actual API versions instead of guessing.
+- **Post-provision hooks** solve circular dependencies, such as `WEBHOOK_URL` needing the deployed URL.
+- **Pin generated passwords** in the `azd` environment. A `newGuid()` password changes on every `azd up`, but the database keeps the first one.
+- **Azure MCP tools provide current Bicep schemas.** A made-up API version can pass preview and fail in `azd up`.
 - **Register providers first.** This prevents 409 conflicts during deployment.
-- **Same agent, different skills.** The agent loaded `n8n-azure` and adapted to n8n's specific requirements automatically.
-
----
-
-<details>
-<summary>Lessons from validation runs</summary>
-
-## Lessons from Validation Runs
-
-This journey was validated end to end several times. Each rule below exists because a run broke without it:
-
-- **The container restarted in a loop.** n8n takes more than a minute to start, and default probes killed it first; probes on `/` also timed out. Hence: `/healthz` for every probe, a 60-second liveness delay, and a five-minute startup window.
-- **One healthy response wasn't enough.** Setting `WEBHOOK_URL` starts a new revision, and a check could still reach the old one. Hence: the post-provision hook waits for six consecutive healthy responses over 30 seconds.
-- **The database wouldn't accept connections.** The PostgreSQL module defaults to no public access and no password authentication, and high availability isn't allowed on the Burstable tier. Hence: those settings are explicit in the `n8n-azure` skill.
-- **Authentication failed after a redeploy.** A password generated with `newGuid()` changed on every `azd up`, while the database kept the first one. Hence: generate passwords once and pin them in the `azd` environment.
-- **A preview passed, then `azd up` failed with `NoRegisteredProviderFound`.** The generated Bicep used a PostgreSQL API version that doesn't exist. Hence: API version `2024-08-01`, checked against the Azure MCP Bicep schema tool.
-
-</details>
+- **Same agent, different skills.** The agent loaded `n8n-azure` and adapted automatically.
 
 ---
 
